@@ -2,7 +2,7 @@
 
 Case study for the module **MDM2 – Intelligent Systems in Production**, M.Eng. Applied AI for Digital Production Management, Technische Hochschule Deggendorf (winter semester 2026/27).
 
-**Team (Group 6):** Mohamed Fares · Fuad Obiedat · Abdennour Djeha · Hady Nasser
+**Team (Group 6):** Mohamed Fares · Fuad Obiedat · Abdennour Djeha 
 **Contact:** mohamed.fares@stud.th-deg.de
 
 ---
