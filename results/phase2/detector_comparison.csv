@@ -1,0 +1,17 @@
+,threshold_baseline,iforest,iforest_no_frozen_mask,random_mean_100_runs
+event_recall,1.0,1.0,1.0,0.61
+false_alarms_per_day,0.295,0.641,0.637,1.388
+median_lead_time_min,-20.0,-5.0,-5.0,-508.75
+n_alarm_episodes,51.0,98.0,102.0,204.56
+n_detected,4.0,4.0,4.0,2.44
+n_early_warnings,1.0,1.0,1.0,0.32
+n_failures,4.0,4.0,4.0,4.0
+n_false_alarm_episodes,45.0,92.0,96.0,199.31
+observed_test_days,152.347,143.632,150.722,143.632
+pr_auc,,0.463,0.451,
+pr_auc_chance,,0.026,0.025,
+roc_auc,,0.961,0.958,
+test_span_days,183.993,183.993,183.993,183.993
+window_f1,0.478,0.584,0.442,0.015
+window_precision,0.324,0.422,0.291,0.026
+window_recall,0.911,0.947,0.921,0.011

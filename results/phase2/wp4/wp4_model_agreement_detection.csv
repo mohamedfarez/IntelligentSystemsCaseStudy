@@ -1,0 +1,5 @@
+failure_id,if_1,lstm_ae_A,lstm_ae_1min_A,all_same
+1.0,Load cycle,Load cycle,H1,False
+2.0,Load cycle,Load cycle,H1,False
+3.0,Load cycle,H1,H1,False
+4.0,Load cycle,Load cycle,H1,False

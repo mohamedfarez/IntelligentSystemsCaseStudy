@@ -31,6 +31,11 @@ PROCESSED_DATA_DIR: Final[Path] = DATA_DIR / "processed"
 RESULTS_DIR: Final[Path] = PROJECT_ROOT / "results"
 FIGURES_DIR: Final[Path] = RESULTS_DIR / "figures"
 
+#: Outputs of methodology phase 2. Earlier results (milestone 2 and
+#: methodology phase 1) stay where they are, so the submitted reports keep
+#: matching the files in the repository.
+PHASE2_DIR: Final[Path] = RESULTS_DIR / "phase2"
+
 #: Sub-folder of FIGURES_DIR for each figure-name prefix.
 FIGURE_SUBDIRS: Final[dict[str, str]] = {
     "eda_": "EDA",
@@ -40,17 +45,18 @@ FIGURE_SUBDIRS: Final[dict[str, str]] = {
 }
 
 
-def figure_path(name: str) -> Path:
+def figure_path(name: str, root: Path = FIGURES_DIR) -> Path:
     """Path of a figure file, sorted into a sub-folder by its name prefix.
 
     Example: ``figure_path("eda_01_records_per_day")`` ->
     ``results/figures/EDA/eda_01_records_per_day.png``. The folder is created
-    if needed; names without a known prefix go directly into FIGURES_DIR.
+    if needed; names without a known prefix go directly into ``root``.
+    Use ``root=PHASE2_DIR / "figures"`` for phase-2 figures.
     """
-    folder = FIGURES_DIR
+    folder = root
     for prefix, sub in FIGURE_SUBDIRS.items():
         if name.startswith(prefix):
-            folder = FIGURES_DIR / sub
+            folder = root / sub
             break
     folder.mkdir(parents=True, exist_ok=True)
     return folder / f"{name}.png"

@@ -1,0 +1,43 @@
+feature,rule,reason,kept
+TP2_mean,,,True
+TP2_std,,,True
+TP2_min,2 no variation,IQR = 0.08 % of signal range,False
+TP2_max,,,True
+TP3_mean,,,True
+TP3_std,,,True
+TP3_min,,,True
+TP3_max,,,True
+H1_mean,,,True
+H1_std,,,True
+H1_min,,,True
+H1_max,,,True
+DV_pressure_mean,2 no variation,IQR = 0.06 % of signal range,False
+DV_pressure_std,2 no variation,IQR = 0.00 % of signal range,False
+DV_pressure_min,2 no variation,IQR = 0.06 % of signal range,False
+DV_pressure_max,2 no variation,IQR = 0.06 % of signal range,False
+Reservoirs_mean,3 redundant,|rho| = 1.000 with TP3_mean,False
+Reservoirs_std,3 redundant,|rho| = 1.000 with TP3_std,False
+Reservoirs_min,3 redundant,|rho| = 0.999 with TP3_min,False
+Reservoirs_max,3 redundant,|rho| = 1.000 with TP3_max,False
+Oil_temperature_mean,,,True
+Oil_temperature_std,,,True
+Oil_temperature_min,,,True
+Oil_temperature_max,,,True
+Motor_current_mean,,,True
+Motor_current_std,,,True
+Motor_current_min,2 no variation,IQR = 0.03 % of signal range,False
+Motor_current_max,,,True
+COMP_active,3 redundant,|rho| = 0.997 with load_ratio,False
+DV_electric_active,3 redundant,|rho| = 0.997 with load_ratio,False
+Towers_active,3 redundant,|rho| = 0.965 with load_ratio,False
+MPG_active,3 redundant,|rho| = 0.997 with load_ratio,False
+Pressure_switch_active,2 no variation,IQR = 0.00 % of signal range,False
+Oil_level_active,1 constant,single value 1,False
+Caudal_impulses_active,1 constant,single value 1,False
+load_ratio,,,True
+n_load_starts,,,True
+load_run_max_min,3 redundant,|rho| = 0.977 with load_ratio,False
+rest_run_max_min,,,True
+load_ratio_1h,,,True
+load_ratio_6h,,,True
+tp2_tp3_max_diff,,,True

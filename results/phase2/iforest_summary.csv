@@ -1,0 +1,17 @@
+,value
+n_failures,4.0
+n_detected,4.0
+n_early_warnings,1.0
+event_recall,1.0
+median_lead_time_min,-5.0
+n_alarm_episodes,98.0
+n_false_alarm_episodes,92.0
+false_alarms_per_day,0.640526035874873
+observed_test_days,143.63194444444446
+test_span_days,183.99305555555554
+window_precision,0.4217573221757322
+window_recall,0.9473684210526315
+window_f1,0.5836711059640995
+roc_auc,0.9609611437406975
+pr_auc,0.4625536229060537
+pr_auc_chance,0.025721607116955956

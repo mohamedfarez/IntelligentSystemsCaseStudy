@@ -1,0 +1,13 @@
+,failure 1 (32 windows),failure 2 (113 windows),failure 3 (133 windows),failure 4 (90 windows)
+TP2_min,-1.35,-2.7,-0.67,-3.37
+Reservoirs_std,0.1,2.24,0.92,4.31
+TP3_std,0.1,2.23,0.92,4.3
+n_load_starts,0.0,1.35,0.0,1.35
+Oil_temperature_std,6.82,6.41,6.67,4.53
+load_ratio_1h,1.35,7.55,6.03,8.0
+Oil_temperature_min,-2.34,2.58,1.51,4.92
+Oil_temperature_mean,-1.65,3.54,2.49,5.55
+DV_pressure_std,1.34,1.05,1.54,1.19
+MPG_active,0.0,-1.35,-0.55,-2.72
+COMP_active,0.0,-1.35,-0.55,-2.72
+DV_electric_active,0.0,1.35,0.55,2.72

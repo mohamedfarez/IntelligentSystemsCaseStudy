@@ -1,0 +1,49 @@
+config,alarms,n_windows,method,group,mean_contribution,share_largest
+if_1,failure,457,specific,Load cycle,2.43238954222898,1.0
+if_1,failure,457,specific,Pressure,1.9685841829612827,0.0
+if_1,failure,457,specific,H1,1.0814497701955583,0.0
+if_1,failure,457,specific,Oil temperature,0.9956093049538525,0.0
+if_1,failure,457,occlusion,Load cycle,0.04270863569736504,0.8905908096280087
+if_1,failure,457,occlusion,Pressure,0.037322948568890194,0.10940919037199125
+if_1,failure,457,occlusion,H1,0.01801054116534774,0.0
+if_1,failure,457,occlusion,Oil temperature,0.02662323743319261,0.0
+if_1,false,540,specific,Load cycle,2.445266172032684,0.9925925925925926
+if_1,false,540,specific,Pressure,1.915460758486043,0.001851851851851852
+if_1,false,540,specific,H1,1.0660208095310333,0.0
+if_1,false,540,specific,Oil temperature,0.9802610747017573,0.005555555555555556
+if_1,false,540,occlusion,Load cycle,0.0474563933982908,0.8814814814814815
+if_1,false,540,occlusion,Pressure,0.034652906588046234,0.10555555555555556
+if_1,false,540,occlusion,H1,0.017491208633778257,0.0
+if_1,false,540,occlusion,Oil temperature,0.028264172303022434,0.012962962962962963
+lstm_ae_A,failure,470,specific,Load cycle,266.26300048828125,0.997872340425532
+lstm_ae_A,failure,470,specific,Pressure,3.9593451023101807,0.0
+lstm_ae_A,failure,470,specific,H1,15.127647399902344,0.002127659574468085
+lstm_ae_A,failure,470,specific,Oil temperature,2.9693708419799805,0.0
+lstm_ae_A,failure,470,occlusion,Load cycle,264.6598706909951,0.997872340425532
+lstm_ae_A,failure,470,occlusion,Pressure,1.2126618770842856,0.0
+lstm_ae_A,failure,470,occlusion,H1,14.375729443164582,0.002127659574468085
+lstm_ae_A,failure,470,occlusion,Oil temperature,3.917256821977331,0.0
+lstm_ae_A,false,2557,specific,Load cycle,56.202423095703125,0.8944075087993743
+lstm_ae_A,false,2557,specific,Pressure,1.2012494802474976,0.007039499413375049
+lstm_ae_A,false,2557,specific,H1,3.4156603813171387,0.007039499413375049
+lstm_ae_A,false,2557,specific,Oil temperature,1.1731574535369873,0.09151349237387564
+lstm_ae_A,false,2557,occlusion,Load cycle,55.82148785845733,0.8689870942510755
+lstm_ae_A,false,2557,occlusion,Pressure,-0.33584847774445475,0.0011732499022291747
+lstm_ae_A,false,2557,occlusion,H1,2.576723903857571,0.009777082518576457
+lstm_ae_A,false,2557,occlusion,Oil temperature,1.264537203035692,0.12006257332811889
+lstm_ae_1min_A,failure,390,specific,Load cycle,0.7823624014854431,0.0
+lstm_ae_1min_A,failure,390,specific,Pressure,2.936159133911133,0.002564102564102564
+lstm_ae_1min_A,failure,390,specific,H1,3.025773048400879,0.007692307692307693
+lstm_ae_1min_A,failure,390,specific,Oil temperature,5.228745460510254,0.9897435897435898
+lstm_ae_1min_A,failure,390,occlusion,Load cycle,-0.7624997285696177,0.0
+lstm_ae_1min_A,failure,390,occlusion,Pressure,-3.748709903619228,0.0
+lstm_ae_1min_A,failure,390,occlusion,H1,7.277738731335371,0.9743589743589743
+lstm_ae_1min_A,failure,390,occlusion,Oil temperature,3.863973447604057,0.02564102564102564
+lstm_ae_1min_A,false,937,specific,Load cycle,0.5902954339981079,0.004268943436499467
+lstm_ae_1min_A,false,937,specific,Pressure,2.369171380996704,0.5208110992529349
+lstm_ae_1min_A,false,937,specific,H1,2.0078437328338623,0.0064034151547491995
+lstm_ae_1min_A,false,937,specific,Oil temperature,2.5870325565338135,0.46851654215581645
+lstm_ae_1min_A,false,937,occlusion,Load cycle,-0.9701117806239978,0.0
+lstm_ae_1min_A,false,937,occlusion,Pressure,-1.415547189393191,0.16755602988260407
+lstm_ae_1min_A,false,937,occlusion,H1,4.024478516780961,0.7908217716115261
+lstm_ae_1min_A,false,937,occlusion,Oil temperature,1.9219413347216274,0.0416221985058698

@@ -1,0 +1,17 @@
+,iforest_36_features,iforest_19_features,iforest_24_features_final,iforest_27_features_with_rates,random_mean_100_runs
+event_recall,1.0,1.0,1.0,1.0,0.312
+false_alarms_per_day,0.641,0.223,0.181,0.251,0.461
+median_lead_time_min,-5.0,-15.0,-15.0,-15.0,-941.768
+n_alarm_episodes,98.0,38.0,32.0,42.0,68.01
+n_detected,4.0,4.0,4.0,4.0,1.25
+n_early_warnings,1.0,0.0,0.0,0.0,0.11
+n_failures,4.0,4.0,4.0,4.0,4.0
+n_false_alarm_episodes,92.0,32.0,26.0,36.0,66.15
+observed_test_days,143.632,143.632,143.632,143.632,143.632
+pr_auc,0.463,0.446,0.5,0.408,
+pr_auc_chance,0.026,0.026,0.026,0.026,
+roc_auc,0.961,0.963,0.963,0.96,
+test_span_days,183.993,183.993,183.993,183.993,183.993
+window_f1,0.584,0.61,0.62,0.604,0.006
+window_precision,0.422,0.456,0.468,0.45,0.027
+window_recall,0.947,0.921,0.921,0.919,0.004

@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from sklearn.metrics import precision_recall_fscore_support
+from sklearn.metrics import average_precision_score, precision_recall_fscore_support, roc_auc_score
 
 from src import config
 
@@ -175,3 +175,31 @@ def evaluate_events(alarms: pd.Series, horizon: str, window: str,
         "window_f1": float(f1),
     }
     return events, summary
+
+
+def score_metrics(scores: pd.Series, horizon: str,
+                  periods: pd.DataFrame = config.FAILURE_PERIODS) -> dict:
+    """Threshold-free quality of an anomaly score (window level).
+
+    ROC-AUC and average precision (PR-AUC) of the score against the labels
+    of :func:`warning_window_labels`. They show how well failure windows are
+    ranked above normal windows before any threshold or alarm filter is
+    applied, so detectors can be compared independently of the alarm logic.
+
+    Args:
+        scores: Anomaly score per test window (higher = more anomalous).
+        horizon: Early-warning horizon for the labels.
+        periods: Failure periods.
+
+    Returns:
+        ``{"roc_auc": ..., "pr_auc": ..., "pr_auc_chance": ...}``; the last
+        value is the share of positive windows (PR-AUC of a random score).
+    """
+    y = warning_window_labels(scores.index, horizon, periods).astype(int)
+    if y.nunique() < 2:
+        return {"roc_auc": float("nan"), "pr_auc": float("nan"), "pr_auc_chance": float(y.mean())}
+    return {
+        "roc_auc": float(roc_auc_score(y, scores)),
+        "pr_auc": float(average_precision_score(y, scores)),
+        "pr_auc_chance": float(y.mean()),
+    }

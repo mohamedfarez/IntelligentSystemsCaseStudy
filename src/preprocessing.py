@@ -56,6 +56,15 @@ class PreprocessConfig:
             considered to run under load.
         train_end: Boundary between normal (training + validation) and test period.
         val_days: Length of the validation set at the end of the normal period.
+        select_features: Apply the rule-based feature selection of
+            :mod:`src.feature_selection` (decided on the training windows).
+        extra_features: Add the cycle, trend and pressure-difference
+            features of :mod:`src.extra_features` (WP2b).
+        rate_features: With ``extra_features``, also add the physics-based
+            pressure and temperature rates (WP2c). Off by default: they are
+            kept as a reported sensitivity variant (development log, WP2c).
+        force_features: With ``select_features``, features kept in addition to
+            the selected ones (WP6 post-hoc ablation).
         exclude_horizon: Training windows this close to a reported failure
             are removed (none fall in February, kept as a safeguard).
     """
@@ -67,6 +76,10 @@ class PreprocessConfig:
     train_end: pd.Timestamp = config.TRAIN_END
     val_days: int = 7
     exclude_horizon: str = "2h"
+    select_features: bool = False
+    extra_features: bool = False
+    rate_features: bool = False
+    force_features: tuple[str, ...] = ()
 
 
 # ---------------------------------------------------------------------------
@@ -219,6 +232,7 @@ class PreparedData:
     scaler: TrainOnlyScaler
     frozen_segments: pd.DataFrame   # segments removed in step 1
     n_records_removed: int
+    selection: object | None = None  # FeatureSelection when cfg.select_features
 
 
 def prepare(df: pd.DataFrame, cfg: PreprocessConfig | None = None) -> PreparedData:
@@ -237,7 +251,23 @@ def prepare(df: pd.DataFrame, cfg: PreprocessConfig | None = None) -> PreparedDa
     else:
         clean, segments = df, find_flatlines(df).iloc[0:0]
     feats = window_features(clean, cfg.window, cfg.min_coverage, cfg.load_current_a)
+    if cfg.extra_features:
+        from src.extra_features import add_extra_features  # local import avoids a cycle
+        feats = add_extra_features(feats, clean, cfg.window, cfg.load_current_a,
+                                   include_rates=cfg.rate_features)
     train, val, test = chronological_split(feats, cfg.train_end, cfg.exclude_horizon, cfg.val_days)
+    if cfg.extra_features and cfg.rate_features:   # fill windows without a rate value with the TRAINING median
+        from src.extra_features import RATE_FEATURES
+        fill = train[RATE_FEATURES].median()
+        train, val, test = (part.fillna(fill) for part in (train, val, test))
+        feats = feats.fillna(fill)
+    selection = None
+    if cfg.select_features:
+        from src.feature_selection import select_features  # local import avoids a cycle
+        selection = select_features(train[feature_columns(train)])
+        kept = list(selection.kept) + [f for f in cfg.force_features
+                                       if f not in selection.kept and f in train.columns]
+        train, val, test = (part[kept] for part in (train, val, test))
     scaler = TrainOnlyScaler().fit(train)
     return PreparedData(
         features=feats,
@@ -247,4 +277,5 @@ def prepare(df: pd.DataFrame, cfg: PreprocessConfig | None = None) -> PreparedDa
         scaler=scaler,
         frozen_segments=segments,
         n_records_removed=len(df) - len(clean),
+        selection=selection,
     )

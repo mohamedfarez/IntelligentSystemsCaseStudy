@@ -7,3 +7,7 @@ seaborn==0.13.2
 scikit-learn==1.6.1
 jupyter==1.1.1
 requests==2.32.3
+# WP3 LSTM autoencoder and WP4 explanations: versions of the Google Colab runtime
+# used for all reported results (Tesla T4 GPU, CUDA build 2.14.1+cu130).
+torch==2.14.1
+shap==0.54.1

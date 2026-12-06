@@ -1,0 +1,4 @@
+config,explained_windows,agreement_explained,alarm_windows,agreement_all_alarms
+if_1,15,1.0,997,0.8896690070210632
+lstm_ae_A,15,1.0,3027,0.9679550710274198
+lstm_ae_1min_A,15,0.06666666666666667,1327,0.14016578749058026

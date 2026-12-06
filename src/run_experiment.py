@@ -23,7 +23,7 @@ from src import config
 from src.alarm_logic import AlarmConfig, AlarmRule
 from src.data_loading import load_metropt3
 from src.detectors import IsolationForestDetector
-from src.evaluation import evaluate_events, lps_onsets
+from src.evaluation import evaluate_events, lps_onsets, score_metrics
 from src.preprocessing import PreprocessConfig, prepare
 
 logger = logging.getLogger(__name__)
@@ -64,6 +64,7 @@ def run(df: pd.DataFrame, detector_name: str = "iforest",
     alarms = rule.predict(test_scores)
     events, summary = evaluate_events(alarms, horizon, pre_cfg.window,
                                       lps=lps_onsets(df, horizon))
+    summary.update(score_metrics(test_scores, horizon))
     return {"data": data, "detector": detector, "train_scores": train_scores,
             "val_scores": val_scores, "test_scores": test_scores, "rule": rule, "alarms": alarms,
             "events": events, "summary": summary}
@@ -89,10 +90,10 @@ def main() -> None:
         print(f"  {k:24s} {v}")
 
     tag = args.detector + ("_nomask" if args.no_frozen_mask else "")
-    config.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    out["events"].to_csv(config.RESULTS_DIR / f"{tag}_events.csv", index=False)
-    pd.Series(out["summary"]).to_csv(config.RESULTS_DIR / f"{tag}_summary.csv", header=["value"])
-    print(f"\nSaved tables to {config.RESULTS_DIR}")
+    config.PHASE2_DIR.mkdir(parents=True, exist_ok=True)
+    out["events"].to_csv(config.PHASE2_DIR / f"{tag}_events.csv", index=False)
+    pd.Series(out["summary"]).to_csv(config.PHASE2_DIR / f"{tag}_summary.csv", header=["value"])
+    print(f"\nSaved tables to {config.PHASE2_DIR}")
 
 
 if __name__ == "__main__":

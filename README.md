@@ -2,7 +2,7 @@
 
 Case study for the module **MDM2 – Intelligent Systems in Production**, M.Eng. Applied AI for Digital Production Management, Technische Hochschule Deggendorf (winter semester 2026/27).
 
-**Team (Group 6):** Mohamed Fares · Fuad Obiedat · Abdennour Djeha · Hady Nasser
+**Team (Group 6):** Mohamed Fares · Fuad Obiedat · Abdennour Djeha
 **Contact:** mohamed.fares@stud.th-deg.de
 
 ---
@@ -23,99 +23,101 @@ Licence: [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://cr
 
 ## 3. Method overview
 
-1. **Data quality and EDA** — missing values, duplicate timestamps, sampling interval, recording gaps, signal behaviour around the four failures, compressor duty cycle.
-2. **Chronological split** — the first month (February 2020, normal operation only) is used for training/calibration; the remaining months are the test period. No random shuffling, so no information from the future leaks into training.
-3. **Threshold baseline** — signals are aggregated into 10-minute windows (minimum `TP3` and `Reservoirs` pressure, share of time the motor runs under load (> 4.7 A), mean motor current). Each window is time-stamped at its end, when its data is complete. Thresholds are training-period quantiles; an alarm requires at least two rules firing in three consecutive windows without a recording gap in between.
-4. **Event-level evaluation** — a failure is detected if an alarm occurs between *failure start − warning horizon* (provisionally 2 h) and *failure end*; lead time in minutes (negative = detection delay), false-alarm episodes per day and window-level precision/recall/F1 are reported. With only four failures, results are reported with their uncertainty in mind rather than as general performance claims.
+Everything except the detector is shared by all detectors, so a difference in the results comes from the detector.
 
-### Key EDA findings
+1. **Data quality** — recording gaps (17.7 % of the period) are never bridged; 9 frozen logging segments (3.3 % of the records) are removed.
+2. **Windows and features** — gap-aware 10-minute windows stamped at their end; 36 window statistics reduced by rules fixed in advance (decided on the training data only) and extended by load-cycle and trend features to the final **24 features**. The low-pressure switch (LPS) is never an input.
+3. **Chronological split** — training 1–21 February 2020, validation 22–28 February (thresholds), test March–August. Scaling uses training statistics only.
+4. **Detectors** — threshold rule (baseline), Isolation Forest, PCA reconstruction and LSTM autoencoders, arranged as a ladder in which each step changes one property (temporal context → reconstruction → deep model → less aggregated input).
+5. **Alarm logic** — threshold Q3 + 3·IQR and an exponential low-pass filter; the threshold is either static (February) or recomputed weekly from the last seven days (rolling).
+6. **Event-level evaluation** — detected failures, lead time, false-alarm episodes per observed day, no point adjustment; every result is compared with **random alarms at the same alarm rate** and reported for **five seeds**.
+7. **Explanations** — TreeSHAP for the Isolation Forest, reconstruction-error decomposition for the autoencoders, and occlusion for all.
 
-- No missing values or duplicate timestamps, but 275 recording gaps (> 5 min) covering 17.7 % of the period.
-- 9 frozen logging segments (all analogue signals constant for ≥ 30 min), 7 days 2 hours in total (3.3 % of records), including the hours directly before failure 1 (17 April 09:20 – 18 April 00:18).
-- `Motor_current` has three states (~0 / ~3.8 / ~5.4–6.3 A). Hourly share of time under load: 0.975 during failures, 0.161 in the 24 h before a failure, 0.145 in normal operation — leaks are easy to see once they happen, but hard to anticipate.
-- February (training month) differs from March–August (lower duty cycle and oil temperature), a distribution shift that affects any model trained on February alone.
+The design, settings and expected outcome of every experiment were written into the [development log](docs/04_Methodology_Phase2/development_log.md) **before** the experiment was run; decisions taken after seeing results are marked there as post-hoc.
 
-### Current results: threshold baseline (test period March–August 2020)
+## 4. Results (methodology, phase 2)
 
-| Failure | Reported start | First alarm | Lead time |
-|---|---|---|---|
-| 1 | 2020-04-18 00:00 | 2020-04-18 00:50 | −50 min (late) |
-| 2 | 2020-05-29 23:30 | 2020-05-29 23:50 | −20 min (late) |
-| 3 | 2020-06-05 10:00 | 2020-06-05 10:20 | −20 min (late) |
-| 4 | 2020-07-15 14:30 | 2020-07-15 12:30 | +120 min (early) |
+Test period March–August 2020, four reported failures. Learned detectors: seeds 42–46 on the windows with a complete 2-h history; "rolling" = threshold recomputed weekly from the last seven days.
 
-| KPI | Value |
-|---|---|
-| Failures detected | 4 / 4 |
-| Early warnings (before reported start) | 1 / 4 |
-| False-alarm episodes | 45 (≈ 0.24 per day) |
-| Window-level precision / recall / F1 | 0.32 / 0.91 / 0.48 |
+| Configuration | Detected | False alarms per day: mean | median (min–max) | Window F1 |
+|---|---|---|---|---|
+| Random alarms (rate of the Isolation Forest) | 1.1 / 4 | 0.44 | – | 0.006 |
+| Threshold rule | 4 / 4 | 0.30 | – | 0.478 |
+| Isolation Forest, static threshold | 4 / 4 | 0.92 | 0.22 (0.15–2.84) | 0.551 |
+| LSTM autoencoder, static threshold | 4 / 4 | 10.86 | 10.56 (8.41–13.98) | 0.085 |
+| LSTM autoencoder, rolling threshold | 4 / 4 | 1.19 | 1.11 (0.92–1.64) | 0.264 |
+| LSTM autoencoder on one-minute signals, rolling threshold | 4 / 4 | 0.68 | 0.54 (0.38–1.46) | 0.496 |
 
-Settings: 10-min windows, thresholds = 1 %/99 % quantiles of February, ≥ 2 rules in 3 consecutive windows, 2-h warning horizon. The baseline detects ongoing leaks but gives almost no early warning; the longest false-alarm block (22–25 June) falls inside a frozen logging segment. Source: `notebooks/01_EDA.ipynb`, `results/baseline_threshold_*.csv`.
+![Share of windows above the threshold per month](results/phase2/wp3b/figures/wp3b_01_exceedance_per_month.png)
 
-### Isolation Forest prototype (methodology phase 1)
+**Main findings so far**
 
-Shared pipeline: frozen segments removed (9 segments, 3.3 % of records), gap-aware 10-min windows with 36 features (LPS excluded), training on February only, train-only scaling. Isolation Forest (200 trees, sub-sample 256, seed 42) with a common alarm logic: threshold Q3 + 3·IQR of the training scores and a low-pass filter (α = 0.3, alarm above 0.5).
+- **A deep model is not better by itself.** With a model and threshold learned in February, the LSTM autoencoder raises about eleven false alarms per day, because normal summer operation differs from February. Its apparent early warnings are no better than random alarms at the same rate.
+- **The detectors rank failure windows equally well** (ROC-AUC 0.95–0.97); the difference lies in the threshold. With a rolling threshold the autoencoder detects all failures for every seed with about one false alarm per day, while the Isolation Forest then misses failures (1.2 of 4). Retraining the model weekly is worse than adapting the threshold.
+- **Early warning is supported for one failure only:** the sequence models alarm about 14 hours before the reported start of failure 4; explanations attribute this to uninterrupted compressor load.
+- **True and false alarms have the same cause**, the load cycle.
 
-| KPI | Threshold rule | Isolation Forest | IF without frozen mask |
-|---|---|---|---|
-| Failures detected | 4 / 4 | 4 / 4 | 4 / 4 |
-| Early warnings | 1 / 4 | 1 / 4 | 1 / 4 |
-| Median lead time | −20 min | −5 min | −5 min |
-| False alarms per day | 0.245 | 0.522 | 0.543 |
-| Window precision / recall / F1 | 0.32 / 0.91 / 0.48 | 0.42 / 0.95 / 0.58 | 0.29 / 0.92 / 0.44 |
+Next milestone (22 December): validation with unit tests and simulated scenarios, sensitivity analyses, a final run of all notebooks and a demo.
 
-The Isolation Forest reacts 10–20 min earlier than the threshold rule for failures 1–3 but raises about twice as many false alarms, mainly because the test months differ from February. The low-pressure switch (LPS) did not activate near failures 1 and 2. Source: `notebooks/02_preprocessing_iforest.ipynb`, `results/detector_comparison.csv`.
+Full results: [development log](docs/04_Methodology_Phase2/development_log.md), `results/phase2/`.
 
-The LSTM autoencoder and SHAP explanations follow in methodology phase 2 (see Section 6).
-
-## 4. Repository structure
+## 5. Repository structure
 
 ```
 IntelligentSystemsCaseStudy/
-├── README.md                     # this file
-├── requirements.txt              # pinned dependencies
-├── .gitignore
-├── data/
-│   └── README.md                 # dataset source, licence, download, ground truth
+├── README.md
+├── requirements.txt                 # pinned dependencies
+├── data/README.md                   # dataset source, licence, ground truth, data-quality facts
 ├── scripts/
-│   └── download_data.py          # downloads MetroPT-3 from UCI into data/raw/
+│   └── download_data.py             # downloads MetroPT-3 from UCI into data/raw/
 ├── src/
-│   ├── __init__.py
-│   ├── config.py                 # paths, random seed, schema, failure periods, split date
-│   ├── data_loading.py           # CSV loading, timestamp parsing, quality checks
-│   ├── preprocessing.py          # frozen-segment mask, gap-aware windows, split, train-only scaling
-│   ├── threshold_baseline.py     # rule-based baseline
-│   ├── detectors.py              # learned detectors (Isolation Forest)
-│   ├── alarm_logic.py            # Q3 + 3·IQR threshold and low-pass filter
-│   ├── evaluation.py             # shared event-level evaluation
-│   └── run_experiment.py         # end-to-end run of a learned detector
+│   ├── config.py                    # paths, seed, schema, failure periods, split date
+│   ├── data_loading.py              # loading, quality checks, gaps, frozen segments
+│   ├── preprocessing.py             # frozen-segment removal, gap-aware windows, split, train-only scaling
+│   ├── extra_features.py            # load-cycle, trend and physics-based rate features
+│   ├── feature_selection.py         # selection rules decided on training data
+│   ├── threshold_baseline.py        # rule-based baseline
+│   ├── detectors.py                 # Isolation Forest
+│   ├── sequences.py                 # sequences of windows / one-minute signals without gaps
+│   ├── temporal_detectors.py        # Isolation Forest and PCA on sequences, LSTM autoencoder
+│   ├── alarm_logic.py               # Q3 + 3·IQR threshold and low-pass filter
+│   ├── drift.py                     # rolling threshold and weekly retraining
+│   ├── evaluation.py                # event-level evaluation, ROC-AUC / PR-AUC
+│   ├── random_baseline.py           # random alarms at a given rate
+│   ├── explain.py, run_explain.py   # TreeSHAP, error decomposition, occlusion
+│   └── run_experiment.py, run_temporal.py   # experiment runners
 ├── notebooks/
-│   ├── 01_EDA.ipynb              # exploratory data analysis
-│   └── 02_preprocessing_iforest.ipynb  # preprocessing and Isolation Forest prototype
+│   ├── 01_EDA.ipynb                 # exploratory data analysis, threshold baseline
+│   ├── 02_preprocessing_iforest.ipynb   # preprocessing, feature sets, Isolation Forest
+│   ├── 03_feature_analysis.ipynb    # feature statistics on the training period
+│   ├── 04_failure_profiles.ipynb    # the 48 hours before each failure
+│   ├── 05_temporal_detectors.ipynb  # detector ladder with the LSTM autoencoders
+│   ├── 06_drift_adaptation.ipynb    # rolling threshold and weekly retraining
+│   └── 07_explanations.ipynb        # explanations of the alarms
 ├── results/
-│   └── figures/                  # figures generated by the notebooks
-│       ├── EDA/                  # exploratory data analysis (notebook 01)
-│       ├── baseline/             # threshold baseline (notebook 01)
-│       ├── preprocessing/        # preprocessing checks (notebook 02)
-│       └── isolation_forest/     # Isolation Forest results (notebook 02)
+│   ├── *.csv, figures/              # phase 1 (EDA, baseline, first Isolation Forest)
+│   └── phase2/                      # phase 2: one folder per work package
 └── docs/
-    ├── 01_Proposal/              # one-page proposal (PDF) and proposal slides
-    ├── 02_Bibliography_Report/   # literature review (milestone 2)
-    └── 03_Methodology_Phase1/    # theoretical framework and system design (milestone 3)
+    ├── 01_Proposal/
+    ├── 02_Bibliography_Report/
+    ├── 03_Methodology_Phase1/
+    └── 04_Methodology_Phase2/       # development log (design before results), slides
 ```
 
 ### Documents
 
 | Milestone | Document |
 |---|---|
-| Proposal (2026-10-20) | [One-page proposal (PDF)](docs/01_Proposal/MDM2104_Proposal_MetroPT3_Group6.pdf) · [Slides (PPTX)](docs/01_Proposal/Group6_Proposal.pptx) |
-| Bibliography report (2026-11-03) | [Bibliography report (PDF)](docs/02_Bibliography_Report/Group6_Bibliography_Report.pdf) · [Slides (PPTX)](docs/02_Bibliography_Report/Group6_Milestone2_Slides.pptx) · [LaTeX sources](docs/02_Bibliography_Report/source/) |
-| Methodology, phase 1 (2026-11-24) | [Methodology report (PDF)](docs/03_Methodology_Phase1/Group6_Methodology_Phase1.pdf) · [Slides (PPTX)](docs/03_Methodology_Phase1/Group6_Methodology_Phase1_Slides.pptx) · [LaTeX sources](docs/03_Methodology_Phase1/source/) |
+| Proposal (2026-10-20) | [One-page proposal (PDF)](docs/01_Proposal/MDM2104_Proposal_MetroPT3_Group6.pdf) · Slides ([PPTX](docs/01_Proposal/Group6_Proposal.pptx), [PDF](docs/01_Proposal/Group6_Proposal.pdf)) |
+| Bibliography report (2026-11-03) | [Bibliography report (PDF)](docs/02_Bibliography_Report/Group6_Bibliography_Report.pdf) · Slides ([PPTX](docs/02_Bibliography_Report/Group6_Milestone2_Slides.pptx), [PDF](docs/02_Bibliography_Report/Group6_Milestone2_Slides.pdf)) · [LaTeX sources](docs/02_Bibliography_Report/source/) |
+| Methodology, phase 1 (2026-11-24) | [Methodology report (PDF)](docs/03_Methodology_Phase1/Group6_Methodology_Phase1.pdf) · Slides ([PPTX](docs/03_Methodology_Phase1/Group6_Methodology_Phase1_Slides.pptx), [PDF](docs/03_Methodology_Phase1/Group6_Methodology_Phase1_Slides.pdf)) · [LaTeX sources](docs/03_Methodology_Phase1/source/) |
+| Methodology, phase 2 (2026-12-08) | [Development log](docs/04_Methodology_Phase2/development_log.md) · Slides ([PPTX](docs/04_Methodology_Phase2/Group6_Methodology_Phase2_Slides.pptx), [PDF](docs/04_Methodology_Phase2/Group6_Methodology_Phase2_Slides.pdf)) |
+| Demo; experiments & analysis (2026-12-22) | planned |
+| Final report (2027-01-12) | planned |
 
-## 5. Setup and reproduction
+## 6. Setup and reproduction
 
-Requires Python ≥ 3.10. Both notebooks also run on Google Colab: their first cell clones this repository and downloads the data.
+Requires Python ≥ 3.10.
 
 ```bash
 git clone https://github.com/mohamedfarez/IntelligentSystemsCaseStudy.git
@@ -123,46 +125,59 @@ cd IntelligentSystemsCaseStudy
 
 python -m venv .venv
 # Windows: .venv\Scripts\activate    |    Linux/macOS: source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt   # exact versions used for the reported results
 
-# 1) Download the dataset (~208 MB) into data/raw/
+# Download the dataset (~208 MB) into data/raw/
 python scripts/download_data.py
 
-# 2) Data quality report
-python -m src.data_loading
-
-# 3) Exploratory data analysis (figures are written to results/figures/EDA/ and baseline/)
-jupyter notebook notebooks/01_EDA.ipynb
-
-# 4) Threshold baseline (tables are written to results/)
+# Threshold baseline and Isolation Forest
 python -m src.threshold_baseline
-python -m src.threshold_baseline --window 5min --min-rules 1 --persistence 2 --horizon 6h
-
-# 5) Preprocessing and Isolation Forest (tables are written to results/)
 python -m src.run_experiment --detector iforest
-python -m src.run_experiment --detector iforest --no-frozen-mask
-jupyter notebook notebooks/02_preprocessing_iforest.ipynb
 ```
 
-All random operations use the fixed seed in `src/config.py` (`RANDOM_SEED = 42`).
+**Google Colab.** Every notebook runs on Colab: its first cell clones this repository and downloads the data.
 
-## 6. Milestones
+**Reproducibility.** All random operations use fixed seeds (`RANDOM_SEED = 42`; seeds 42–46 for the reported spread) and PyTorch runs in deterministic mode. The reported results were produced on Google Colab with a Tesla T4 GPU, PyTorch 2.14.1 and shap 0.54.1. The Isolation Forest and the threshold rule give identical numbers on any machine; the LSTM autoencoders give identical numbers on the same GPU model only.
+
+### Using the package
+
+The notebooks only call functions of the package, so the same steps can be run from any Python session. For example, the Isolation Forest with the final 24 features through the whole pipeline:
+
+```python
+from src.data_loading import load_metropt3
+from src.preprocessing import PreprocessConfig
+from src.run_experiment import run
+
+df = load_metropt3()                                  # after: python scripts/download_data.py
+out = run(df, "iforest", PreprocessConfig(select_features=True, extra_features=True))
+print(out["summary"])                                 # detected failures, lead times, false alarms per day, ROC-AUC, PR-AUC
+print(out["events"])                                  # one row per failure: first alarm, lead time
+```
+
+
+## 7. Milestones
 
 | Date | Milestone | Deliverables | Status |
 |---|---|---|---|
-| 2026-10-20 | Proposal | One-page proposal, proposal slides (`docs/01_Proposal/`) | ✅ Done |
+| 2026-10-20 | Proposal | One-page proposal, proposal slides | ✅ Done |
 | 2026-11-03 | Literature map & method outline | Bibliography report, data download, EDA, threshold baseline | ✅ Done |
 | 2026-11-24 | Methodology, phase 1 | Theoretical framework, system design, preprocessing, Isolation Forest prototype | ✅ Done |
-| 2026-12-08 | Methodology, phase 2 | LSTM autoencoder, SHAP module, experimental design | ⏳ Planned |
-| 2026-12-22 | Demo; experiments & analysis | Event-level evaluation, SHAP explanations | ⏳ Planned |
-| 2027-01-12 | Final presentation & report | Final report, presentation, handout, demo video | ⏳ Planned |
+| 2026-12-08 | Methodology, phase 2 | Feature analysis, detector ladder with LSTM autoencoders, drift adaptation, explanations | ✅ Done |
+| 2026-12-22 | Demo; experiments & analysis | Validation with unit tests and simulated scenarios, sensitivity analyses, final run, demo video | ⏳ Planned |
+| 2027-01-12 | Final presentation & report | Final report, final presentation, handout | ⏳ Planned |
 
-## 7. Key references
+## 8. Key references
 
-1. Davari, N., Veloso, B., Ribeiro, R. P., Pereira, P. M., & Gama, J. (2021). Predictive maintenance based on anomaly detection using deep learning for air production unit in the railway industry. In *2021 IEEE 8th International Conference on Data Science and Advanced Analytics (DSAA)*. IEEE. https://doi.org/10.1109/DSAA53316.2021.9564181
+1. Davari, N., Veloso, B., Ribeiro, R., & Gama, J. (2021). *MetroPT-3 Dataset* [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5VW3R
 2. Veloso, B., Ribeiro, R. P., Gama, J., & Pereira, P. M. (2022). The MetroPT dataset for predictive maintenance. *Scientific Data, 9*, 764. https://doi.org/10.1038/s41597-022-01877-3
-3. Jakobs, M., Veloso, B., & Gama, J. (2025). Interpretable rules for online failure prediction: A case study on the Metro do Porto dataset. *arXiv preprint* arXiv:2502.07394. https://arxiv.org/abs/2502.07394
-4. Davari, N., Veloso, B., Ribeiro, R., & Gama, J. (2021). *MetroPT-3 Dataset* [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5VW3R
+3. Davari, N., Veloso, B., Ribeiro, R. P., & Gama, J. (2024). Detecting and explaining anomalies in the air production unit of a train. In *Proceedings of the 39th ACM/SIGAPP Symposium on Applied Computing* (pp. 358–364). https://doi.org/10.1145/3605098.3635906
+4. Silva, M. E. P., Veloso, B., & Gama, J. (2023). Predictive maintenance, adversarial autoencoders and explainability. In *ECML PKDD 2023: Applied Data Science and Demo Track* (pp. 260–275). https://doi.org/10.1007/978-3-031-43430-3_16
+5. Jakobs, M., Veloso, B., & Gama, J. (2025). Interpretable rules for online failure prediction: A case study on the Metro do Porto dataset. *arXiv preprint* arXiv:2502.07394. https://arxiv.org/abs/2502.07394
+6. Liu, F. T., Ting, K. M., & Zhou, Z.-H. (2008). Isolation forest. In *2008 Eighth IEEE International Conference on Data Mining* (pp. 413–422). https://doi.org/10.1109/ICDM.2008.17
+7. Lundberg, S. M., et al. (2020). From local explanations to global understanding with explainable AI for trees. *Nature Machine Intelligence, 2*(1), 56–67. https://doi.org/10.1038/s42256-019-0138-9
+8. Kim, S., Choi, K., Choi, H.-S., Lee, B., & Yoon, S. (2022). Towards a rigorous evaluation of time-series anomaly detection. In *Proceedings of the AAAI Conference on Artificial Intelligence, 36*(7), 7194–7201. https://doi.org/10.1609/aaai.v36i7.20680
+
+The complete reference list is in the bibliography report (`docs/02_Bibliography_Report/`).
 
 ## Licence
 

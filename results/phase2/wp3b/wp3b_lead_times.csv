@@ -1,0 +1,15 @@
+detector,variant,F1 lead [min],F2 lead [min],F3 lead [min],F4 lead [min]
+if_1,static,-150.0,0.0,-10.0,-20.0
+if_1,A,,,,-20.0
+if_1,B,-310.0,,,-20.0
+if_seq,static,-150.0,110.0,120.0,120.0
+if_seq,B,-150.0,,-50.0,120.0
+pca_seq,static,-150.0,0.0,-10.0,120.0
+pca_seq,A,-150.0,-10.0,-10.0,120.0
+pca_seq,B,,0.0,-10.0,120.0
+lstm_ae,static,-150.0,120.0,70.0,120.0
+lstm_ae,A,-150.0,-10.0,-10.0,120.0
+lstm_ae,B,,-40.0,,120.0
+lstm_ae_1min,static,-150.0,0.0,-10.0,120.0
+lstm_ae_1min,A,-150.0,-20.0,-20.0,10.0
+lstm_ae_1min,B,,,,60.0
