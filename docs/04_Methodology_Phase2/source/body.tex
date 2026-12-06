@@ -1,0 +1,420 @@
+\section{Introduction}
+\label{sec:intro}
+
+The Air Production Unit (APU) of a Metro do Porto train supplies compressed air to the train's pneumatic consumers. A failure removes the train from service, and the operator asks for failures to be detected at least two hours before the train becomes non-operational, with few false alarms \citep{veloso2022metropt}. Our case study addresses this requirement on the public MetroPT-3 dataset \citep{davari2021metropt3data}, which contains 15 APU signals from February to August 2020 and four air-leak failures documented by maintenance reports.
+
+The first methodology phase set out the theoretical framework and the system design. It defined a benchmark in which a threshold rule, an Isolation Forest and an LSTM autoencoder share one preprocessing pipeline (frozen-segment removal, gap-aware 10-minute windows, chronological split with training on February only), one alarm logic (threshold $Q_3+3\cdot\mathrm{IQR}$ followed by a low-pass filter) and one event-level evaluation. The first prototype showed that the Isolation Forest detects all four failures, but raises about twice as many false alarms as the threshold rule (0.52 against 0.25 per day), mainly because the later months differ from February.
+
+\subsection{Objectives}
+This report covers the second methodology phase: development of the models and algorithms, their implementation, the preparation of the data, the experimental design and the technical challenges met on the way. Its objectives are to
+\begin{enumerate}[itemsep=2pt]
+  \item make the evaluation protocol strict enough that a result cannot come from in-sample thresholds, from gaps in the data or from chance (Section~\ref{sec:m-protocol});
+  \item prepare the input features with rules that depend on training data only (Section~\ref{sec:m-features});
+  \item develop the LSTM autoencoder and place it in a ladder of detectors that shows where any difference comes from (Section~\ref{sec:m-ladder});
+  \item adapt the detectors to the slow change of normal operation between February and summer (Section~\ref{sec:m-drift});
+  \item explain the alarms and test whether the explanations are physically plausible and stable (Section~\ref{sec:m-explain}); and
+  \item report the results, the technical challenges and the limitations (Sections~\ref{sec:results} and~\ref{sec:challenges}).
+\end{enumerate}
+Validation on simulated scenarios and the sensitivity analyses belong to the next milestone.
+
+\section{Materials and Methods}
+\label{sec:methods}
+
+\subsection{Research Approach}
+\label{sec:approach}
+With only four failures, every design choice that is made after looking at the test period risks fitting the method to these four events. Phase~2 was therefore organised in work packages (WP) with four fixed rules:
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{Pre-registration.} Before a work package is run on MetroPT-3, its question, design, settings and expectations are written into the development log (\nolinkurl{docs/04_Methodology_Phase2/development_log.md}). Results, failed expectations and rejected runs are added afterwards, and nothing written before the run is changed.
+  \item \textbf{Training data only.} Every design decision is based on February 2020 or on the literature, never on the test failures. Where a choice was made after seeing test results, it is labelled \emph{post hoc} in the log and in this report.
+  \item \textbf{Synthetic verification first.} Every code change is first run on a synthetic data set with the MetroPT-3 schema and simulated leaks, where the correct answer is known.
+  \item \textbf{One change at a time.} Each work package changes one element of the pipeline, so that its effect can be attributed.
+\end{enumerate}
+Table~\ref{tab:wps} lists the work packages of this milestone and the question each one answers.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Work packages of methodology phase 2 (milestone of 8 December 2026).}
+\label{tab:wps}
+\begin{tabular}{p{1.1cm}p{4.5cm}p{6.6cm}p{2.0cm}}
+\toprule
+WP & Topic & Question & Code \\
+\midrule
+WP1 & Evaluation protocol & Are the results free of in-sample thresholds, gap effects and chance? & 0.4.0 \\
+WP2 & Shift and feature selection & Which features carry information in normal operation? & 0.5.0.dev1 \\
+WP2b & Cycle and trend features & Can the leak mechanism be encoded better? & 0.5.0.dev2 \\
+WP2c & Physics-based rate features; feature freeze & Does the rate of pressure change separate leaks from normal operation? & 0.5.0 \\
+WP3 & Detector ladder with LSTM autoencoders & Does a deep sequence model warn earlier or with fewer false alarms, and why? & 0.6.0 \\
+WP3b & Adaptation to drift & Is the threshold or the model the problem? & 0.7.0 \\
+WP4 & Explanations of the alarms & Which signals drive the alarms, and are the explanations reliable? & 0.8.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Workflow}
+Figure~\ref{fig:workflow} shows the phase-2 workflow. Compared with phase~1, it adds the feature selection, the sequence builder, the time-varying threshold and the explanation step. The evaluation now includes a random baseline.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, align=center, minimum width=2.8cm, minimum height=1.05cm, font=\small},
+  common/.style={box, fill=blue!6},
+  model/.style={box, fill=orange!12},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}]
+\node[common] (a) {1. Frozen mask,\\ 10-min windows};
+\node[common, right=0.4cm of a] (b) {2. Split: fit / val.\\ / test (WP1)};
+\node[common, right=0.4cm of b] (c) {3. Feature rules\\ + new features (WP2)};
+\node[common, right=0.4cm of c] (d) {4. 2-h sequences\\ (WP3)};
+\node[model, below=0.9cm of d] (e) {5. Detector ladder\\ (5 detectors, 5 seeds)};
+\node[model, left=0.4cm of e] (f) {6. Threshold: static\\ / rolling (WP3b)};
+\node[common, left=0.4cm of f] (g) {7. Low-pass filter\\ $\rightarrow$ alarms};
+\node[common, left=0.4cm of g] (h) {8. Evaluation +\\ random baseline};
+\node[box, fill=green!8, below=0.9cm of g] (i) {9. Explanation\\ (WP4)};
+\draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d); \draw[arr] (d)--(e);
+\draw[arr] (e)--(f); \draw[arr] (f)--(g); \draw[arr] (g)--(h); \draw[arr] (g)--(i);
+\end{tikzpicture}
+\caption{Phase-2 workflow. Blue: shared by all detectors; orange: detector-specific; green: explanation.}
+\label{fig:workflow}
+\end{figure}
+
+\subsection{Evaluation Protocol (WP1)}
+\label{sec:m-protocol}
+A review of the phase-1 protocol found three weaknesses, and each one was fixed before any new model was built.
+
+\paragraph{Validation threshold.} In phase~1 the threshold was computed from the detector's scores on its own training data. A detector usually scores its training data lower than new normal data, so the threshold can be too low. February is now split chronologically: the detector is fitted on 1--21 February, and the threshold $Q_3+3\cdot\mathrm{IQR}$ is computed from its scores on the validation week 22--28 February.
+
+\paragraph{False alarms per observed day.} About 18\,\% of the test period has no data, and no alarm can occur there. False-alarm episodes are therefore divided by the observed test time (number of windows $\times$ 10 minutes, 143.6 days) instead of the calendar span (184 days). Both are reported.
+
+\paragraph{Random baseline.} With four failures and alarms on several percent of the windows, some detections occur by chance; weak protocols can make even random scores look good \citep{kim2022rigorous}. Each detector is therefore compared with 100 random runs in which every test window exceeds the threshold with the same probability as for the detector, followed by the same low-pass filter. A result counts only if it is clearly better than this baseline.
+
+\paragraph{Unchanged parts.} The low-pass filter (exponential smoothing, $\alpha=0.3$, alarm above 0.5), the two-hour warning horizon and the event-level metrics of phase~1 are kept: detected failures, early warnings, lead time per failure, false alarms per day, and window precision, recall and F1. From WP2b onwards, window-level ROC-AUC and PR-AUC are added. They measure how well a score ranks failure windows above normal windows before any threshold is chosen.
+
+\subsection{Data Preparation and Feature Engineering (WP2--WP2c)}
+\label{sec:m-features}
+
+\paragraph{Diagnosis on February only.} After standardisation with February statistics, the minimum compressor pressure per window (\texttt{TP2\_min}) lay on average 67 February standard deviations away from its February mean in the test period. Describing all 36 window statistics on the 2{,}644 February training windows explained why. Two features are constant, and several contain only the sensor's zero reading: the compressor is depressurised at least once in almost every window, so the window minimum is the sensor offset (12 distinct values between $-0.03$ and $-0.01$\,bar). The tank-pressure statistics duplicate the panel pressure (Spearman $\rho\geq0.999$), and four digital states duplicate the load ratio ($|\rho|\geq0.965$). A feature whose February values are only sensor noise has a tiny spread, so any real value later becomes an extreme z-score. Figure~\ref{fig:iqr} shows the variability criterion used below.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.58\textwidth]{figures/fa_01_iqr_to_range.png}
+\caption{Training IQR of each window statistic relative to the range of its signal (February training windows). Features below 1\,\% carry no normal variation.}
+\label{fig:iqr}
+\end{figure}
+
+\paragraph{Selection rules (fixed before the test evaluation).} Applied to the training windows in this order:
+\begin{enumerate}[itemsep=1pt]
+  \item[R1] \textbf{Constant} features are removed.
+  \item[R2] Features \textbf{without normal variation} are removed: training IQR below 1\,\% of the training range of the signal.
+  \item[R3] \textbf{Redundant} features are removed: in a fixed priority order (\texttt{load\_ratio} first, then the analogue signals, then the digital shares), a feature is dropped if its Spearman $|\rho|$ with an already kept feature is at least 0.95.
+\end{enumerate}
+The rules keep 19 of the 36 features. The largest shift of a scaled test feature falls from 67 to 2.5 February standard deviations. What remains is mostly oil temperature, because summer is warmer than February (Figure~\ref{fig:shift}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.66\textwidth]{figures/prep_03_feature_shift_selected.png}
+\caption{Largest train--test shifts of the 19 selected features (absolute mean of the scaled test feature; 0 = same as February).}
+\label{fig:shift}
+\end{figure}
+
+\paragraph{Cycle and trend features (WP2b).} The removed minima had encoded, badly, whether the compressor rested within a window. A leak makes the compressor run longer and rest less, and it develops over hours, while every window statistic describes only ten minutes. Six features were therefore defined before any evaluation (Table~\ref{tab:newfeat}). A record is under load when the motor current exceeds 4.7\,A (phase~1), and runs are broken at recording gaps longer than 60\,s. The new features pass through the same three rules, directly after \texttt{load\_ratio} in the priority order. Rule R3 removes \texttt{load\_run\_max\_min} (Spearman $|\rho|=0.977$ with \texttt{load\_ratio}), so the input has \textbf{24 features}.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Cycle and trend features added in WP2b.}
+\label{tab:newfeat}
+\begin{tabular}{p{3.3cm}p{6.6cm}p{5.0cm}}
+\toprule
+Feature & Definition & Physical reason \\
+\midrule
+\texttt{n\_load\_starts} & transitions from not loaded to loaded in the window & a leak changes the rhythm of load cycles \\
+\texttt{load\_run\_max\_min} & longest uninterrupted load run observed in the window [min] & a leak makes load runs longer \\
+\texttt{rest\_run\_max\_min} & longest rest observed in the window [min] & a leak shortens the rests \\
+\texttt{load\_ratio\_1h}, \texttt{\_6h} & mean load ratio of the trailing 1\,h and 6\,h (past windows only) & a leak develops over hours \\
+\texttt{tp2\_tp3\_max\_diff} & peak compressor minus peak panel pressure & air lost between compressor and panel \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Physics-based rates (WP2c) and feature freeze.} For the air in the reservoirs, the mass balance gives $\mathrm{d}p/\mathrm{d}t=(RT/V)\,(\dot m_\mathrm{in}-\dot m_\mathrm{consumers}-\dot m_\mathrm{leak})$. A leak therefore makes the pressure fall faster while the compressor rests and rise more slowly under load. Three rate features were defined from this relation: the rate of change of the panel pressure at rest and under load, and the slope of the oil temperature. All three passed the rules (27 features). They behave as predicted \emph{during} a failure, but they hardly differ between normal summer operation and the 24\,h before a failure, and they made the Isolation Forest slightly worse. After this round the features were \textbf{frozen}, because each further round would adapt the inputs more closely to the four test failures. The pre-registered plan made the 27-feature set the final input. After seeing the results, the team chose the 24-feature set instead and kept the rates as a switchable variant. This is a \textbf{disclosed post-hoc decision} (Section~\ref{sec:r-features}).
+
+\subsection{Detector Development: the Ladder (WP3)}
+\label{sec:m-ladder}
+
+\paragraph{Why a ladder.} Compared with the Isolation Forest on one window, an LSTM autoencoder differs in three ways at once: it sees a \emph{sequence}, it scores by \emph{reconstruction} instead of isolation, and it is a \emph{non-linear deep} model. A single comparison cannot show which of the three causes a difference. The detectors are therefore arranged as a ladder in which each step changes one thing (Table~\ref{tab:ladder}). Steps 1--4 use the same 24 features. Step~5 tests whether the deep model gains from learning its own features from less aggregated input.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Detector ladder. Each step changes one element compared with the step above.}
+\label{tab:ladder}
+\begin{tabular}{p{0.8cm}p{3.6cm}p{3.6cm}p{6.2cm}}
+\toprule
+Step & Detector & Input & Change and question \\
+\midrule
+1 & Isolation Forest (IF-1) & one window, 24 features & reference (WP2b) \\
+2 & IF on sequences (IF-seq) & 12 windows $\times$ 24, flattened & temporal context: does the last 2\,h help? \\
+3 & PCA reconstruction (PCA-seq) & 12 $\times$ 24, flattened & reconstruction instead of isolation (linear) \\
+4 & LSTM autoencoder (LSTM-AE) & 12 $\times$ 24 as a sequence & non-linear sequence model \\
+5 & LSTM-AE on signals (LSTM-AE-1min) & 120 $\times$ 5 one-minute means & learned features instead of window statistics \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Sequences.} A sequence ends at a window end $t$ and contains the 12 windows of the last two hours, equal to the warning horizon. Only data up to $t$ are used, so every score is causal. Sequences are never built across a recording gap or a removed frozen segment. For step~5, the five analogue signals behind the 24 features (TP2, TP3, H1, oil temperature, motor current) are averaged per minute; missing minutes inside a sequence are interpolated, and the signals are scaled with training statistics only. Windows directly after a gap have no complete two-hour history, so \textbf{all five detectors are evaluated on the same common set of window ends}.
+
+\paragraph{LSTM autoencoder.} The architecture follows the encoder--decoder reconstruction model of \citet{malhotra2016lstm}, built on the LSTM cell of \citet{hochreiter1997lstm}. An encoder LSTM with 32 units maps the sequence to a linear bottleneck of 8 values. The bottleneck is repeated over the sequence, and a decoder LSTM with 32 units and a linear output reconstructs every step. A bottleneck of 8 for 24 inputs forces compression and prevents the model from copying its input, and the 13{,}856 parameters (10{,}797 for step~5) limit overfitting on about 2{,}100 training sequences. Training uses the mean squared error, Adam with learning rate 0.001, batch size 64, gradient clipping at norm 1.0, and at most 200 epochs with early stopping after 10 epochs without improvement (best weights restored). No setting was tuned, neither on the test period nor on the February reconstruction error, because larger models always reconstruct better, anomalies included.
+
+\paragraph{Anomaly score.} For PCA-seq and the autoencoders, the score is the mean squared reconstruction error of the \emph{last} window of the sequence; the earlier windows serve as context. Averaging over the whole sequence was rejected, because a change in the last ten minutes would then weigh only 1/12 and the alarm would come later. PCA uses 8 components, the same bottleneck as the autoencoder. IF-seq uses the settings of IF-1 (200 trees, 256 samples per tree; \citealp{liu2008isolation}). All scores pass through the unchanged alarm logic and evaluation.
+
+\paragraph{Data split for sequence models.} The split is shown in Table~\ref{tab:split}. The early-stopping period is taken from the end of the training month, and sequences that reach back into the fitting period are removed from it. WP1 had planned to use the validation week for both early stopping and the threshold. This would make the validation errors smaller than on unseen data and the threshold too low, so the plan was changed before any LSTM run, and the change is disclosed in the log.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Chronological split for the sequence models (number of sequences in brackets).}
+\label{tab:split}
+\begin{tabular}{ll}
+\toprule
+Period & Role \\
+\midrule
+1--18 February & fit the models (2{,}109) \\
+19--21 February & early stopping of the autoencoders only (345) \\
+22--28 February & alarm threshold for all detectors (861) \\
+March--August & test, used once per detector (18{,}844) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Seeds and expectations.} Every detector with randomness is run with five seeds (42--46). Seed~42 gives the main result, and no seed is selected by its result. Python, NumPy and PyTorch are seeded, and PyTorch runs in deterministic mode. Three expectations were written down before the run: the seasonal shift may cause many false alarms of the autoencoders; temporal context may help only for failure~4, the only failure with a visible precursor; and no detector will warn early for failures 1--3.
+
+\subsection{Adaptation to Drift (WP3b)}
+\label{sec:m-drift}
+WP3 showed (Section~\ref{sec:r-ladder}) that a model and threshold learned in February do not transfer to summer. This is a slow change of normal operation, a form of concept drift \citep{gama2014drift}. Two variants were pre-registered, each changing one thing:
+\begin{itemize}[itemsep=1pt]
+  \item \textbf{Variant A, rolling threshold:} the February model is kept, and the threshold is recomputed every week from the scores of the last 7 days.
+  \item \textbf{Variant B, weekly retraining:} the scaler and the model are refitted every week on the three weeks before the last 7 days (the last 3 days of them for early stopping), and the threshold is computed from the last 7 days with the new model. This repeats the February design every week.
+\end{itemize}
+There are 26 updates, on Sundays from 8 March to 30 August. If the data are too few (fewer than 288 windows for the threshold or 1{,}008 for fitting), the previous model and threshold are kept. The new data are unlabelled, so a rule is needed for which data count as normal. At an update at time $u$, the windows of every reported failure that ended before $u$ are excluded; this is what a maintenance team knows at time $u$. A failure that is still going on is not known and is not excluded. Excluding the windows on which the detector itself alarmed was considered and rejected: for a detector that alarms in most of the summer, this would keep only February-like data, so the model could never adapt. Causality was verified on synthetic data. When the data after 1 June were replaced by random values, all scores and thresholds before 1 June stayed identical.
+
+\subsection{Explanation Module (WP4)}
+\label{sec:m-explain}
+Three configurations carried forward from WP3b are explained: IF-1 static, LSTM-AE with variant A, and LSTM-AE-1min with variant A. A 36-feature Isolation Forest is added to answer an open question from WP2. Three methods are used:
+\begin{itemize}[itemsep=1pt]
+  \item \textbf{TreeSHAP} \citep{lundberg2020trees} gives exact Shapley values \citep{lundberg2017shap} of the mean path length of the Isolation Forests. A shorter path means more anomalous, so contributions are reported with the sign reversed (positive = towards alarm).
+  \item \textbf{Reconstruction-error decomposition:} the autoencoder score is the mean of the per-feature squared errors of the last window, so the per-feature errors add up exactly to the score.
+  \item \textbf{Occlusion}, the same for all models: the features of one sensor group are replaced by their February training median, and the drop of the score is that group's contribution.
+\end{itemize}
+Features are assigned to four sensor groups: load cycle (motor current and all load features), pressure (TP2, TP3), H1, and oil temperature. Explained windows are the first alarm at each failure, the early alarm before failure~4, and the first window of the ten longest false-alarm episodes per configuration. Before the run, criteria were fixed for physical plausibility, for agreement between the model-specific method and occlusion, for stability across seeds, and for agreement between models. A leak should appear in the load-cycle and pressure groups; explanations dominated by oil temperature point to seasonal operation.
+
+\subsection{Implementation and Reproducibility}
+\label{sec:implementation}
+The code extends the five-layer architecture of phase~1; Table~\ref{tab:modules} lists the modules added or changed in phase~2. Each work package has its own notebook (\texttt{02}--\texttt{07}), whose outputs go to \texttt{results/phase2/}. The runs used Google Colab with a Tesla T4 GPU. Library versions are pinned in \texttt{requirements.txt} (among them numpy 2.4.6, pandas 2.2.3, scikit-learn 1.6.1, torch 2.14.1 and shap 0.54.1). The raw data are downloaded by a script and never stored in the repository.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Code modules added or changed in phase 2.}
+\label{tab:modules}
+\begin{tabular}{p{5.2cm}p{9.8cm}}
+\toprule
+Module & Content \\
+\midrule
+\texttt{src/preprocessing.py} & fit / validation / test split; switches for feature selection and new features \\
+\texttt{src/feature\_selection.py} & rules R1--R3 with a report of the reason for every removed feature \\
+\texttt{src/extra\_features.py} & cycle, trend and rate features (WP2b, WP2c) \\
+\texttt{src/evaluation.py} & false alarms per observed day; ROC-AUC and PR-AUC \\
+\texttt{src/random\_baseline.py} & random alarms at a given exceedance rate, same filter \\
+\texttt{src/sequences.py} & complete-history window ends, sequences, one-minute signals \\
+\texttt{src/temporal\_detectors.py} & IF-seq, PCA-seq, LSTM autoencoder (PyTorch), deterministic seeding \\
+\texttt{src/run\_temporal.py} & builds the common inputs and runs the ladder over all seeds \\
+\texttt{src/drift.py} & update schedule, exclusion of past failures, variants A and B, resumable runs \\
+\texttt{src/explain.py}, \texttt{run\_explain.py} & TreeSHAP, error decomposition, occlusion, sensor groups \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Verification on synthetic data.} Before each MetroPT-3 run: the sequence builder never crossed a gap and used no value after the sequence end; the fitting and early-stopping sets shared no window; two trainings with seed~42 gave identical scores; drift updates were causal and excluded exactly the failures that had ended; TreeSHAP values reconstructed the Isolation Forest score, and the error decomposition added up to the autoencoder score, both to numerical precision; and every detector found all simulated leaks.
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Evaluation Protocol (WP1)}
+With the validation threshold, the threshold of the 36-feature Isolation Forest changes only from 0.6371 to 0.6387: the in-sample effect is negligible for a model that builds each tree on 256 windows. The change is kept because deep models fit their training data much more closely. Counted per observed day, the Isolation Forest raises 0.641 false alarms (threshold rule 0.295). The random baseline at the same exceedance rate detects 2.44 of 4 failures on average, detects all four in only 9\,\% of the runs, and raises 1.39 false alarms per day. The Isolation Forest is therefore clearly better than chance. However, random alarms give at least one early warning in 29\,\% of the runs, so \emph{a single early warning is not evidence}. Claims about early warning need more than one early-warned failure, or lead times clearly better than chance.
+
+\subsection{Features (WP2--WP2c)}
+\label{sec:r-features}
+Table~\ref{tab:features} shows the Isolation Forest with each feature set. The rules cut the false alarms by 65\,\%, and the cycle and trend features cut them by a further 19\,\%, without losing a detection. The ranking of failure windows improves to a PR-AUC of 0.500, 19 times chance. The early warning of failure~4 is lost with the 36 features: it came from removed features, as WP4 confirms. The rate features add seasonal variation more than leak information: in the period profile with a control group (test windows more than 24\,h from any failure), the panel pressure at rest falls about 4 robust units faster than in February both in normal summer operation ($-4.04$) and before a failure ($-3.83$). The team therefore chose the 24-feature set after seeing these results (disclosed post hoc), and the 27-feature set is kept as a variant.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Isolation Forest with the successive feature sets (test period, seed 42, horizon 2\,h). Random: 100 runs at the exceedance rate of the 24-feature model.}
+\label{tab:features}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+ & 36 (WP1) & 19 (WP2) & \textbf{24 (WP2b)} & 27 (WP2c) & Random \\
+\midrule
+Failures detected & 4/4 & 4/4 & 4/4 & 4/4 & 1.25/4 \\
+Early warnings & 1 & 0 & 0 & 0 & 0.11 \\
+Lead time per failure [min] & $-40,0,-10,+120$ & $-40,0,-10,-20$ & $-40,0,-10,-20$ & $-40,-10,-10,-20$ & -- \\
+False alarms / observed day & 0.641 & 0.223 & \textbf{0.181} & 0.251 & 0.461 \\
+Window F1 & 0.584 & 0.610 & \textbf{0.620} & 0.604 & 0.006 \\
+ROC-AUC & 0.961 & 0.963 & 0.963 & 0.960 & -- \\
+PR-AUC (chance 0.026) & 0.463 & 0.446 & \textbf{0.500} & 0.408 & -- \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+The failure profiles (Figure~\ref{fig:profiles}) show why early warning is hard. Before failure~4, the compressor ran under load without a single rest for about 17 hours, and the oil temperature rose steadily; this is the only clear precursor in the data. The 15 hours before failure~1 are a removed frozen segment, and the compressor keeps cycling normally until failures 2 and 3.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.84\textwidth]{figures/fp_00_failures_48h_physical.png}
+\caption{Load share, longest rest, oil temperature and pressure decay rate from 48\,h before to 12\,h after each reported failure start (red line). Yellow: 24\,h to 2\,h before the start.}
+\label{fig:profiles}
+\end{figure}
+
+\subsection{Detector Ladder (WP3)}
+\label{sec:r-ladder}
+The two-hour history requirement removes 8.9\,\% of the test windows (20{,}683 $\rightarrow$ 18{,}844). Table~\ref{tab:wp3} gives the results.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Detector ladder on the common test set. FA = false alarms per observed day; mean (median) over seeds 42--46. Random: detected failures at the same exceedance rate (100 runs).}
+\label{tab:wp3}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccccc}
+\toprule
+Detector & Det. & Early & FA, seed 42 & FA, 5 seeds & Exceed. & ROC-AUC & PR-AUC & Random \\
+\midrule
+IF-1 & 4/4 & 0 & \textbf{0.153} & 0.915 (0.222) & 5.5\,\% & 0.962 & 0.554 & 1.13/4 \\
+IF-seq & 4/4 & 3 & 1.735 & 3.187 (2.934) & 63.3\,\% & 0.948 & 0.400 & 4.00/4 \\
+PCA-seq & 4/4 & 1 & 1.643 & -- (one run) & 21.1\,\% & 0.959 & 0.415 & 3.75/4 \\
+LSTM-AE & 4/4 & 3 & 12.937 & 10.859 (10.561) & 58.0\,\% & 0.959 & 0.499 & 4.00/4 \\
+LSTM-AE-1min & 4/4 & 1 & 9.117 & 3.373 (2.101) & 24.9\,\% & 0.965 & 0.603 & 3.87/4 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Findings.}
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{Ranking is similar; calibration fails.} Threshold-free, all detectors rank failure windows above normal windows about equally well (ROC-AUC 0.948--0.965). The deep models fail at the step after the score: a threshold learned on one February week does not transfer to summer. The median test score relative to the median validation score is 1.27 for IF-1, 2.95 for PCA-seq and 7.64 for the LSTM autoencoder. In normal summer operation, its reconstruction error for \texttt{load\_ratio\_6h} is about 50 times the validation error (Figure~\ref{fig:scores}).
+  \item \textbf{The early warnings of IF-seq and LSTM-AE are not better than chance.} Both alarm in more than half of the test period. Random alarms at the same rate detect all four failures in 100\,\% of the runs, with three early warnings on average. Only IF-1 is clearly better than its random baseline.
+  \item \textbf{IF-1 is seed-sensitive.} Over the five seeds, its false alarms range from 0.153 to 2.835 per day. Much of the summer data lies just below its threshold, so a small change of the threshold changes the alarm rate strongly.
+  \item \textbf{The LSTM reached the epoch limit} (best epoch 196--200 of 200 for every seed). Following the pre-registration this was kept; training longer would fit February even more closely.
+\end{enumerate}
+With a February model and threshold, the deep sequence models therefore give 11 to 85 times more false alarms than IF-1 (seed 42), and no useful earlier warnings. The ladder shows where the loss begins: it is already present when temporal context is added (IF-seq) and grows with reconstruction.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.86\textwidth]{figures/wp3_02_scores_test.png}
+\caption{Score relative to the February threshold over the test period (seed 42, log scale). Black dots: alarms; red: reported failures.}
+\label{fig:scores}
+\end{figure}
+
+\subsection{Adaptation to Drift (WP3b)}
+The static variant reproduced the WP3 results exactly. Table~\ref{tab:wp3b} gives the means over the five seeds, and Figure~\ref{fig:exceed} shows the monthly exceedance rate.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Drift adaptation, mean over seeds 42--46 (PCA: one run). Det.: mean detected failures (minimum over seeds).}
+\label{tab:wp3b}
+\begin{tabular}{llccc}
+\toprule
+Detector & Variant & Det. (min) & FA / observed day, mean (median) & Window F1 \\
+\midrule
+IF-1 & static & 4.0 (4) & 0.915 (0.222) & 0.551 \\
+IF-1 & A & 1.2 (1) & 0.130 (0.015) & 0.086 \\
+IF-1 & B & 1.6 (1) & 0.240 (0.122) & 0.108 \\
+IF-seq & A & 0.0 (0) & 0.251 (0.214) & 0.000 \\
+PCA-seq & A & 4 & 0.925 & 0.331 \\
+LSTM-AE & static & 4.0 (4) & 10.859 (10.561) & 0.085 \\
+LSTM-AE & \textbf{A} & \textbf{4.0 (4)} & \textbf{1.188} (1.108) & 0.264 \\
+LSTM-AE & B & 2.4 (2) & 1.469 (1.651) & 0.047 \\
+LSTM-AE-1min & static & 4.0 (4) & 3.373 (2.101) & 0.420 \\
+LSTM-AE-1min & \textbf{A} & \textbf{4.0 (4)} & \textbf{0.680} (0.543) & \textbf{0.496} \\
+LSTM-AE-1min & B & 1.2 (1) & 0.634 (0.428) & 0.078 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/wp3b_01_exceedance_per_month.png}
+\caption{Share of test windows above the threshold per month: static February threshold, rolling threshold (A) and weekly retraining (B); seed 42.}
+\label{fig:exceed}
+\end{figure}
+
+\paragraph{Findings.}
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{The rolling threshold solves most of the problem for the reconstruction models.} False alarms of the LSTM autoencoder fall from 10.9 to 1.2 per day, and those of the one-minute model from 3.4 to 0.68. Both keep 4/4 detections for every seed and are clearly better than their random baselines (3.38/4 and 2.05/4).
+  \item \textbf{The rolling threshold breaks the Isolation Forests.} Their scores are bounded, and failure windows lie only 10--20\,\% above the February threshold, so a threshold that rises with summer operation passes over them. The reconstruction errors during a failure are 10--50 times the threshold and survive. \emph{The detector and the way its threshold is maintained cannot be chosen independently.}
+  \item \textbf{Weekly retraining is worse than the rolling threshold for every detector.} It loses detections (failure~1 is missed by every retrained autoencoder) without fewer false alarms, because it also learns recent unusual operation, such as the long high-load episodes in May.
+  \item \textbf{Adaptation risk.} A threshold week that contains an ongoing, not yet reported failure gives a very high threshold for the following week (LSTM-AE-A: 32.6 after 24 May and 150 after 7 June, against a normal range of 2--8). No detection was lost here, but a second failure in that week would be missed.
+  \item \textbf{Failure 4.} The sequence models alarm about 14 hours before the reported start (LSTM-AE-A: 13.8\,h), almost as soon as data resume after a recording gap. IF-1 does not alarm before the start in any variant. Because the evaluation counts lead time only from two hours before the start, this appears as $+120$ minutes.
+\end{enumerate}
+The configurations IF-1 static, LSTM-AE-A and LSTM-AE-1min-A were carried forward to WP4. This selection uses test results, so it is disclosed as post hoc.
+
+\subsection{Explanations (WP4)}
+The explained alarms are exactly the reported ones (false alarms per day for seed~42: 0.153, 0.970 and 1.460). Table~\ref{tab:wp4} summarises which sensor group drives the alarms, and Figure~\ref{fig:composition} shows the composition.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Largest sensor group in the alarm windows (seed 42) and reliability criteria.}
+\label{tab:wp4}
+\begin{tabular}{p{2.5cm}p{3.6cm}p{3.6cm}p{1.6cm}p{2.4cm}}
+\toprule
+Configuration & Alarms near a failure & False alarms & Methods agree & Same group, seeds 43--46 \\
+\midrule
+IF-1 & load cycle (TreeSHAP 100\,\%, occlusion 89\,\%) & load cycle (99\,\% / 88\,\%) & 89\,\% & 95\,\% / 70\,\% \\
+LSTM-AE-A & load cycle (100\,\% / 100\,\%) & load cycle (89\,\% / 87\,\%), oil temp.\ 9--12\,\% & 97\,\% & 97\,\% / 90\,\% \\
+LSTM-AE-1min-A & oil temp.\ (error 99\,\%) vs.\ H1 (occlusion 97\,\%) & pressure / oil temp.\ vs.\ H1 & \textbf{14\,\%} & \textbf{62\,\% / 38\,\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/wp4_01_alarm_composition.png}
+\caption{Share of alarm windows by largest sensor group (occlusion), for alarms near a failure and false alarms.}
+\label{fig:composition}
+\end{figure}
+
+\paragraph{Findings.}
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{Detections are driven by the load cycle}, which is what a leak does to a compressor. For IF-1, \texttt{load\_ratio}, \texttt{Motor\_current\_mean} and \texttt{TP2\_mean} lead at all four failures. The two methods agree, and the explanations hardly change with the seed.
+  \item \textbf{The early alarm before failure~4 is the continuous load.} At its first window, \texttt{load\_ratio\_6h} and \texttt{load\_ratio\_1h} make up 74\,\% of the LSTM-AE-A score (4.2 and 3.2 of 10.0; Figure~\ref{fig:f4}). IF-1 sees the same features in the same window but stays below its threshold.
+  \item \textbf{False alarms are not seasonal; they look like failures.} 87--99\,\% of the false alarms of IF-1 and LSTM-AE-A are driven by the load cycle, and oil temperature leads in only 9--12\,\%. The longest episodes (18--21 May, 29 March, 12 March, 12 April, 13 May) coincide with long high-load episodes. The data cannot tell whether these were harmless high demand or unreported minor leaks.
+  \item \textbf{The one-minute autoencoder cannot be explained reliably.} Its methods agree in only 14\,\% of the alarms, and its explanations are unstable across seeds. Occlusion with the February median creates inputs that never occur (a loaded motor-current sequence replaced by a resting one). By the criteria fixed before the run its explanations fail, although its alarm performance is the best of the deep models: a trade-off between performance and explainability.
+  \item \textbf{Open question from WP2 answered.} The early alarm of the 36-feature Isolation Forest 120 minutes before failure~4 is driven by \texttt{Motor\_current\_min} (0.742), \texttt{DV\_electric\_active} (0.502) and \texttt{MPG\_active} (0.388). All three record that the compressor did not rest, and all three were removed by the rules. In the same window IF-1 scores 0.655, just below its threshold. Together with the removal of \texttt{load\_run\_max\_min}, this shows that rules decided on normal February data removed exactly the features that encode \emph{uninterrupted load}, the only precursor in the data. A feature can look redundant in normal data because its informative range never occurs there.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/wp4_03_failure4_early.png}
+\caption{Early alarm before failure 4 (13.8\,h before the reported start). Left: reconstruction error per feature of LSTM-AE-A. Right: occlusion shares of the same window in all three configurations.}
+\label{fig:f4}
+\end{figure}
+
+\section{Technical Challenges and Limitations}
+\label{sec:challenges}
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{Four failures.} Each failure moves the event recall by 25 percentage points, and the test set was used for several decisions. Pre-registration, the random baseline and the disclosure of every post-hoc choice limit, but do not remove, the risk of fitting the method to these four events.
+  \item \textbf{Seasonal drift.} Normal summer operation differs strongly from February. This was the dominant problem of the phase. It was solved for the autoencoders by the rolling threshold, which in turn breaks the Isolation Forest.
+  \item \textbf{Weak precursors.} Apart from failure~4, the signals show little that separates the hours before a failure from normal summer operation, and the false alarms share the explanation of the detections. Better models or explanations are unlikely to remove them; this is a limit of the data.
+  \item \textbf{Threshold rule.} The $Q_3+3\cdot\mathrm{IQR}$ rule is the weakest part of the pipeline: IF-1 depends strongly on the seed, and thresholds computed in weeks with an ongoing failure become very high.
+  \item \textbf{Feature selection on normal data} can remove features whose informative range occurs only before a failure (WP4, finding 5).
+  \item \textbf{Computation and determinism.} The LSTM runs need a GPU (Colab, T4). Results are reproducible on the same device type, and all runs reported here used the T4.
+  \item \textbf{Ground truth.} The failure start times are maintenance-report times, not physical onsets, so a lead time of $+120$ minutes may hide earlier detections, as for failure~4.
+\end{enumerate}
+
+\section{Conclusion}
+\label{sec:conclusion}
+This phase turned the phase-1 design into a tested, reproducible pipeline under a strict protocol: a validation threshold, false alarms per observed day, a random baseline, and pre-registration of every work package. Feature rules decided on February data and five cycle and trend features reduced the false alarms of the Isolation Forest from 0.64 to 0.18 per observed day with all four failures detected. A ladder of five detectors showed that the deep sequence models rank failure windows as well as the Isolation Forest. Their February threshold, however, does not survive the seasonal drift. A weekly rolling threshold makes the LSTM autoencoders competitive (4/4 failures in every seed, 0.68--1.19 false alarms per day), while weekly retraining does not help. Explanations show that the reliable models respond to the load cycle of the compressor, the physical signature of a leak. The only precursor in the data, continuous load before failure~4, is caught only by models that see a two-hour sequence. The main lessons are methodological: the detector and the way its threshold is maintained must be chosen together, and redundancy measured on normal data can remove the most informative feature.
+
+The next milestone (22 December) adds validation with unit tests and simulated leak scenarios, pre-registered sensitivity analyses (threshold factor, filter constant, horizon, re-adding an uninterrupted-load feature, model size and a combination of the Isolation Forest and the autoencoder), and one final run of all notebooks.

@@ -101,7 +101,7 @@ IntelligentSystemsCaseStudy/
     ├── 01_Proposal/
     ├── 02_Bibliography_Report/
     ├── 03_Methodology_Phase1/
-    └── 04_Methodology_Phase2/       # development log (design before results), slides
+    └── 04_Methodology_Phase2/       # report (PDF + LaTeX source), development log (design before results), slides
 ```
 
 ### Documents
@@ -111,7 +111,7 @@ IntelligentSystemsCaseStudy/
 | Proposal (2026-10-20) | [One-page proposal (PDF)](docs/01_Proposal/MDM2104_Proposal_MetroPT3_Group6.pdf) · Slides ([PPTX](docs/01_Proposal/Group6_Proposal.pptx), [PDF](docs/01_Proposal/Group6_Proposal.pdf)) |
 | Bibliography report (2026-11-03) | [Bibliography report (PDF)](docs/02_Bibliography_Report/Group6_Bibliography_Report.pdf) · Slides ([PPTX](docs/02_Bibliography_Report/Group6_Milestone2_Slides.pptx), [PDF](docs/02_Bibliography_Report/Group6_Milestone2_Slides.pdf)) · [LaTeX sources](docs/02_Bibliography_Report/source/) |
 | Methodology, phase 1 (2026-11-24) | [Methodology report (PDF)](docs/03_Methodology_Phase1/Group6_Methodology_Phase1.pdf) · Slides ([PPTX](docs/03_Methodology_Phase1/Group6_Methodology_Phase1_Slides.pptx), [PDF](docs/03_Methodology_Phase1/Group6_Methodology_Phase1_Slides.pdf)) · [LaTeX sources](docs/03_Methodology_Phase1/source/) |
-| Methodology, phase 2 (2026-12-08) | [Development log](docs/04_Methodology_Phase2/development_log.md) · Slides ([PPTX](docs/04_Methodology_Phase2/Group6_Methodology_Phase2_Slides.pptx), [PDF](docs/04_Methodology_Phase2/Group6_Methodology_Phase2_Slides.pdf)) |
+| Methodology, phase 2 (2026-12-08) | [Report (PDF)](docs/04_Methodology_Phase2/Group6_Methodology_Phase2.pdf) · [Development log](docs/04_Methodology_Phase2/development_log.md) · Slides ([PPTX](docs/04_Methodology_Phase2/Group6_Methodology_Phase2_Slides.pptx), [PDF](docs/04_Methodology_Phase2/Group6_Methodology_Phase2_Slides.pdf)) |
 | Demo; experiments & analysis (2026-12-22) | planned |
 | Final report (2027-01-12) | planned |
 

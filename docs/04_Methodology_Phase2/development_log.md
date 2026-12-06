@@ -733,5 +733,6 @@ Nothing in this section changes a method or a result.
 | Author order on all documents: Mohamed Fares, Fuad Obiedat, Abdennour Djeha (decided by the group) | earlier reports rebuilt from their LaTeX sources (only the title page changed), the one-page proposal, all slide decks |
 | PDF copy of every slide deck | next to each `.pptx` in `docs/` |
 | Phase-2 slides on WP1–WP4 | `docs/04_Methodology_Phase2/Group6_Methodology_Phase2_Slides.pptx`, `.pdf` |
+| Phase-2 report on WP1–WP4 (LaTeX, same format as the phase-1 report), written from this log and `results/phase2/` | `docs/04_Methodology_Phase2/Group6_Methodology_Phase2.pdf`, `source/` |
 
 Next (milestone of 22 December): WP5 validation with unit tests and simulated scenarios, WP6 sensitivity analyses, one final run of all notebooks, and a demo.
