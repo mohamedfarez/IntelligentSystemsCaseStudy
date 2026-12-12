@@ -1,0 +1,8 @@
+,false_alarms_per_day,false_alarms_per_day,false_alarms_per_day,n_detected,n_detected,n_detected
+variant,A,B,static,A,B,static
+detector,,,,,,
+if_1,0.13,0.24,0.915,1.2,1.6,4.0
+if_seq,0.251,0.512,3.187,0.0,3.2,4.0
+pca_seq,0.925,0.718,1.643,4.0,3.0,4.0
+lstm_ae,1.188,1.469,10.859,4.0,2.4,4.0
+lstm_ae_1min,0.68,0.634,3.373,4.0,1.2,4.0

@@ -1,0 +1,9 @@
+result,reported,this_run,same
+"wp3/wp3_runs.csv: detector=if_1, seed=42",0.153,0.153,True
+"wp3/wp3_runs.csv: detector=lstm_ae, seed=42",12.937,12.937,True
+"wp3/wp3_runs.csv: detector=lstm_ae_1min, seed=42",9.117,9.117,True
+"wp3b/wp3b_runs.csv: detector=lstm_ae, variant=A, seed=42",0.97,0.97,True
+"wp3b/wp3b_runs.csv: detector=lstm_ae_1min, variant=A, seed=42",1.46,1.46,True
+"wp3b/wp3b_runs.csv: detector=lstm_ae, variant=B, seed=42",1.696,1.696,True
+"wp6/wp6_runs.csv: variant=IF-1 AND LSTM-AE-A, seed=42",0.145,0.145,True
+"wp6/wp6_runs.csv: variant=+uninterrupted load, config=if_1, seed=42",0.344,0.344,True

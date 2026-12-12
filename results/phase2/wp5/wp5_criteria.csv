@@ -1,0 +1,32 @@
+scenario,title,criterion,detector,observed,passed
+S0,Normal operation,<= 0.1 false-alarm episodes per observed day for every detector,baseline,0.000 false-alarm episodes per day (0),True
+S0,Normal operation,<= 0.1 false-alarm episodes per observed day for every detector,if_1,0.000 false-alarm episodes per day (0),True
+S0,Normal operation,<= 0.1 false-alarm episodes per observed day for every detector,lstm_ae_static,0.250 false-alarm episodes per day (10),False
+S0,Normal operation,<= 0.1 false-alarm episodes per observed day for every detector,lstm_ae_A,0.250 false-alarm episodes per day (10),False
+S1,Sudden large leak (6 h),every detector alarms within 30 min of the onset; no more false alarms than in S0,baseline,alarm 30 min after onset; 0 false alarms (S0: 0),True
+S1,Sudden large leak (6 h),every detector alarms within 30 min of the onset; no more false alarms than in S0,if_1,not detected; 0 false alarms (S0: 0),False
+S1,Sudden large leak (6 h),every detector alarms within 30 min of the onset; no more false alarms than in S0,lstm_ae_static,alarm 20 min after onset; 17 false alarms (S0: 10),False
+S1,Sudden large leak (6 h),every detector alarms within 30 min of the onset; no more false alarms than in S0,lstm_ae_A,alarm 20 min after onset; 17 false alarms (S0: 10),False
+S2,Slowly growing leak (48 h),every learned detector alarms before the LPS onset,baseline,alarm 1204 min before LPS (15.7 h after leak start),
+S2,Slowly growing leak (48 h),every learned detector alarms before the LPS onset,if_1,not detected,False
+S2,Slowly growing leak (48 h),every learned detector alarms before the LPS onset,lstm_ae_static,alarm 2064 min before LPS (1.3 h after leak start),True
+S2,Slowly growing leak (48 h),every learned detector alarms before the LPS onset,lstm_ae_A,alarm 2064 min before LPS (1.3 h after leak start),True
+S3,"Seasonal drift, no failure",LSTM-AE: fewer false-alarm episodes with the rolling than with the static threshold,lstm_ae,"false-alarm episodes: static 35, rolling 251 (share of windows in alarm: static 89.0%, rolling 21.6%)",False
+S3,"Seasonal drift, no failure",LSTM-AE: fewer false-alarm episodes with the rolling than with the static threshold,baseline,0 false-alarm episodes (descriptive),
+S3,"Seasonal drift, no failure",LSTM-AE: fewer false-alarm episodes with the rolling than with the static threshold,if_1,0 false-alarm episodes (descriptive),
+S4,"Frozen logger (12 h), no failure",segment found (+- one sample) and removed; no alarm starts inside or within 2 h after it,preprocessing,1 segment(s) found: 20 Mar 08:00:00 - 20 Mar 19:59:50,True
+S4,"Frozen logger (12 h), no failure",segment found (+- one sample) and removed; no alarm starts inside or within 2 h after it,if_1,0 alarm(s) starting inside or within 2 h after the segment,True
+S4,"Frozen logger (12 h), no failure",segment found (+- one sample) and removed; no alarm starts inside or within 2 h after it,lstm_ae_static,0 alarm(s) starting inside or within 2 h after the segment,True
+S4,"Frozen logger (12 h), no failure",segment found (+- one sample) and removed; no alarm starts inside or within 2 h after it,lstm_ae_A,0 alarm(s) starting inside or within 2 h after the segment,True
+S4,"Frozen logger (12 h), no failure",segment found (+- one sample) and removed; no alarm starts inside or within 2 h after it,if_1 (no removal),0 alarm(s) starting inside or within 2 h after the segment (descriptive),
+S4,"Frozen logger (12 h), no failure",segment found (+- one sample) and removed; no alarm starts inside or within 2 h after it,lstm_ae_static (no removal),1 alarm(s) starting inside or within 2 h after the segment (descriptive),
+S4,"Frozen logger (12 h), no failure",segment found (+- one sample) and removed; no alarm starts inside or within 2 h after it,lstm_ae_A (no removal),1 alarm(s) starting inside or within 2 h after the segment (descriptive),
+S5,"Recording gap (2 days), no failure",no sequence spans the gap; no alarm starts within 2 h after the gap,sequences,0 sequence(s) spanning the gap,True
+S5,"Recording gap (2 days), no failure",no sequence spans the gap; no alarm starts within 2 h after the gap,baseline,0 alarm(s) starting within 2 h after the gap,True
+S5,"Recording gap (2 days), no failure",no sequence spans the gap; no alarm starts within 2 h after the gap,if_1,0 alarm(s) starting within 2 h after the gap,True
+S5,"Recording gap (2 days), no failure",no sequence spans the gap; no alarm starts within 2 h after the gap,lstm_ae_static,0 alarm(s) starting within 2 h after the gap,True
+S5,"Recording gap (2 days), no failure",no sequence spans the gap; no alarm starts within 2 h after the gap,lstm_ae_A,0 alarm(s) starting within 2 h after the gap,True
+S6,Small compensated leak (3 days),descriptive (no criterion),baseline,no alarm; 0 false alarms (descriptive),
+S6,Small compensated leak (3 days),descriptive (no criterion),if_1,no alarm; 0 false alarms (descriptive),
+S6,Small compensated leak (3 days),descriptive (no criterion),lstm_ae_static,alarm 0.8 h after leak start; 15 false alarms (descriptive),
+S6,Small compensated leak (3 days),descriptive (no criterion),lstm_ae_A,alarm 0.8 h after leak start; 13 false alarms (descriptive),

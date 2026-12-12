@@ -32,12 +32,13 @@ Everything except the detector is shared by all detectors, so a difference in th
 5. **Alarm logic** — threshold Q3 + 3·IQR and an exponential low-pass filter; the threshold is either static (February) or recomputed weekly from the last seven days (rolling).
 6. **Event-level evaluation** — detected failures, lead time, false-alarm episodes per observed day, no point adjustment; every result is compared with **random alarms at the same alarm rate** and reported for **five seeds**.
 7. **Explanations** — TreeSHAP for the Isolation Forest, reconstruction-error decomposition for the autoencoders, and occlusion for all.
+8. **Validation** — 33 unit tests and seven simulated scenarios with known truth.
 
 The design, settings and expected outcome of every experiment were written into the [development log](docs/04_Methodology_Phase2/development_log.md) **before** the experiment was run; decisions taken after seeing results are marked there as post-hoc.
 
-## 4. Results (methodology, phase 2)
+## 4. Results
 
-Test period March–August 2020, four reported failures. Learned detectors: seeds 42–46 on the windows with a complete 2-h history; "rolling" = threshold recomputed weekly from the last seven days.
+Test period March–August 2020, four reported failures. Learned detectors: seeds 42–46 on the windows with a complete 2-h history; "rolling" = threshold recomputed weekly.
 
 | Configuration | Detected | False alarms per day: mean | median (min–max) | Window F1 |
 |---|---|---|---|---|
@@ -47,19 +48,23 @@ Test period March–August 2020, four reported failures. Learned detectors: seed
 | LSTM autoencoder, static threshold | 4 / 4 | 10.86 | 10.56 (8.41–13.98) | 0.085 |
 | LSTM autoencoder, rolling threshold | 4 / 4 | 1.19 | 1.11 (0.92–1.64) | 0.264 |
 | LSTM autoencoder on one-minute signals, rolling threshold | 4 / 4 | 0.68 | 0.54 (0.38–1.46) | 0.496 |
+| **Isolation Forest AND LSTM autoencoder (rolling)** | **4 / 4** | **0.45** | **0.20** (0.15–1.05) | **0.574** |
 
-![Share of windows above the threshold per month](results/phase2/wp3b/figures/wp3b_01_exceedance_per_month.png)
+![False alarms per day and detected failures](results/phase2/report/report_03_false_alarms.png)
 
-**Main findings so far**
+**Main findings**
 
 - **A deep model is not better by itself.** With a model and threshold learned in February, the LSTM autoencoder raises about eleven false alarms per day, because normal summer operation differs from February. Its apparent early warnings are no better than random alarms at the same rate.
-- **The detectors rank failure windows equally well** (ROC-AUC 0.95–0.97); the difference lies in the threshold. With a rolling threshold the autoencoder detects all failures for every seed with about one false alarm per day, while the Isolation Forest then misses failures (1.2 of 4). Retraining the model weekly is worse than adapting the threshold.
+- **The detectors rank failure windows equally well** (ROC-AUC 0.95–0.97); the difference lies in the threshold. With a rolling threshold the autoencoder detects all failures for every seed with about one false alarm per day and is less sensitive to the threshold factor and the seed than the Isolation Forest. Retraining the model weekly is worse than adapting the threshold.
+- **Requiring both detectors to agree** gives the fewest false alarms without losing a detection.
 - **Early warning is supported for one failure only:** the sequence models alarm about 14 hours before the reported start of failure 4; explanations attribute this to uninterrupted compressor load.
-- **True and false alarms have the same cause**, the load cycle.
+- **True and false alarms have the same cause**, the load cycle; the remaining false alarms are a limit of the signals, not of the models.
+- **Data quality matters:** if frozen segments are kept, the autoencoder raises a spurious early warning and detects one failure 38 hours late.
+- **Limitation:** the threshold rule Q3 + 3·IQR, taken from the literature, is the weakest part of the method; the Isolation Forest works only in a narrow range of it.
 
-Next milestone (22 December): validation with unit tests and simulated scenarios, sensitivity analyses, a final run of all notebooks and a demo.
+![Alarms over the test period](results/phase2/report/report_01_alarm_timeline.png)
 
-Full results: [development log](docs/04_Methodology_Phase2/development_log.md), `results/phase2/`.
+Full results: [development log](docs/04_Methodology_Phase2/development_log.md), `results/phase2/`. The final report follows on 12 January 2027.
 
 ## 5. Repository structure
 
@@ -67,9 +72,11 @@ Full results: [development log](docs/04_Methodology_Phase2/development_log.md), 
 IntelligentSystemsCaseStudy/
 ├── README.md
 ├── requirements.txt                 # pinned dependencies
+├── pyproject.toml                   # installable package: pip install -e .
 ├── data/README.md                   # dataset source, licence, ground truth, data-quality facts
 ├── scripts/
-│   └── download_data.py             # downloads MetroPT-3 from UCI into data/raw/
+│   ├── download_data.py             # downloads MetroPT-3 from UCI into data/raw/
+│   └── run_all_notebooks.py         # executes the phase-2 notebooks and checks the reported results
 ├── src/
 │   ├── config.py                    # paths, seed, schema, failure periods, split date
 │   ├── data_loading.py              # loading, quality checks, gaps, frozen segments
@@ -85,23 +92,31 @@ IntelligentSystemsCaseStudy/
 │   ├── evaluation.py                # event-level evaluation, ROC-AUC / PR-AUC
 │   ├── random_baseline.py           # random alarms at a given rate
 │   ├── explain.py, run_explain.py   # TreeSHAP, error decomposition, occlusion
+│   ├── sensitivity.py               # sensitivity variants and the claim check
+│   ├── synthetic.py, run_scenarios.py   # simulator and scenarios with known truth
 │   └── run_experiment.py, run_temporal.py   # experiment runners
+├── tests/                           # 33 unit tests (pytest)
 ├── notebooks/
+│   ├── 00_run_all.ipynb             # final consolidated run of notebooks 02–08 and 10 (Colab, T4 GPU)
 │   ├── 01_EDA.ipynb                 # exploratory data analysis, threshold baseline
 │   ├── 02_preprocessing_iforest.ipynb   # preprocessing, feature sets, Isolation Forest
 │   ├── 03_feature_analysis.ipynb    # feature statistics on the training period
 │   ├── 04_failure_profiles.ipynb    # the 48 hours before each failure
 │   ├── 05_temporal_detectors.ipynb  # detector ladder with the LSTM autoencoders
 │   ├── 06_drift_adaptation.ipynb    # rolling threshold and weekly retraining
-│   └── 07_explanations.ipynb        # explanations of the alarms
+│   ├── 07_explanations.ipynb        # explanations of the alarms
+│   ├── 08_sensitivity.ipynb         # sensitivity analyses
+│   ├── 09_validation_scenarios.ipynb    # simulated scenarios with known truth
+│   └── 10_report_figures.ipynb      # final comparison table and figures
 ├── results/
 │   ├── *.csv, figures/              # phase 1 (EDA, baseline, first Isolation Forest)
-│   └── phase2/                      # phase 2: one folder per work package
+│   └── phase2/                      # phase 2: one folder per work package, report/ = final table and figures
 └── docs/
     ├── 01_Proposal/
     ├── 02_Bibliography_Report/
     ├── 03_Methodology_Phase1/
-    └── 04_Methodology_Phase2/       # report (PDF + LaTeX source), development log (design before results), slides
+    ├── 04_Methodology_Phase2/       # report (PDF + LaTeX source), development log (design before results), slides
+    └── 05_Demo_Experiments/         # demo, experiments and analysis: slides, demo video, video script
 ```
 
 ### Documents
@@ -112,7 +127,7 @@ IntelligentSystemsCaseStudy/
 | Bibliography report (2026-11-03) | [Bibliography report (PDF)](docs/02_Bibliography_Report/Group6_Bibliography_Report.pdf) · Slides ([PPTX](docs/02_Bibliography_Report/Group6_Milestone2_Slides.pptx), [PDF](docs/02_Bibliography_Report/Group6_Milestone2_Slides.pdf)) · [LaTeX sources](docs/02_Bibliography_Report/source/) |
 | Methodology, phase 1 (2026-11-24) | [Methodology report (PDF)](docs/03_Methodology_Phase1/Group6_Methodology_Phase1.pdf) · Slides ([PPTX](docs/03_Methodology_Phase1/Group6_Methodology_Phase1_Slides.pptx), [PDF](docs/03_Methodology_Phase1/Group6_Methodology_Phase1_Slides.pdf)) · [LaTeX sources](docs/03_Methodology_Phase1/source/) |
 | Methodology, phase 2 (2026-12-08) | [Report (PDF)](docs/04_Methodology_Phase2/Group6_Methodology_Phase2.pdf) · [Development log](docs/04_Methodology_Phase2/development_log.md) · Slides ([PPTX](docs/04_Methodology_Phase2/Group6_Methodology_Phase2_Slides.pptx), [PDF](docs/04_Methodology_Phase2/Group6_Methodology_Phase2_Slides.pdf)) |
-| Demo; experiments & analysis (2026-12-22) | planned |
+| Demo; experiments & analysis (2026-12-22) | Slides ([PPTX](docs/05_Demo_Experiments/Group6_Demo_Experiments_Slides.pptx), [PDF](docs/05_Demo_Experiments/Group6_Demo_Experiments_Slides.pdf)) · [Demo video (MP4)](docs/05_Demo_Experiments/Group6_Demo_Video.mp4) · [Video script](docs/05_Demo_Experiments/demo_video_script.md) |
 | Final report (2027-01-12) | planned |
 
 ## 6. Setup and reproduction
@@ -126,6 +141,13 @@ cd IntelligentSystemsCaseStudy
 python -m venv .venv
 # Windows: .venv\Scripts\activate    |    Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt   # exact versions used for the reported results
+pip install -e .                  # makes the package `src` importable from anywhere
+
+# Unit tests (no data needed, about 15 s)
+python -m pytest tests
+
+# Simulated scenarios with known truth (no data and no GPU needed, about 1 min)
+python -m src.run_scenarios
 
 # Download the dataset (~208 MB) into data/raw/
 python scripts/download_data.py
@@ -133,11 +155,14 @@ python scripts/download_data.py
 # Threshold baseline and Isolation Forest
 python -m src.threshold_baseline
 python -m src.run_experiment --detector iforest
+
+# All phase-2 notebooks in order, with a check of the reported results (GPU recommended, about 1 h 45 min on a T4)
+python scripts/run_all_notebooks.py
 ```
 
-**Google Colab.** Every notebook runs on Colab: its first cell clones this repository and downloads the data.
+**Google Colab.** Every notebook runs on Colab: its first cell clones this repository and downloads the data. `notebooks/00_run_all.ipynb` executes notebooks 02–08 and 10 in one session and compares the key results with the values in the development log.
 
-**Reproducibility.** All random operations use fixed seeds (`RANDOM_SEED = 42`; seeds 42–46 for the reported spread) and PyTorch runs in deterministic mode. The reported results were produced on Google Colab with a Tesla T4 GPU, PyTorch 2.14.1 and shap 0.54.1. The Isolation Forest and the threshold rule give identical numbers on any machine; the LSTM autoencoders give identical numbers on the same GPU model only.
+**Reproducibility.** All random operations use fixed seeds (`RANDOM_SEED = 42`; seeds 42–46 for the reported spread) and PyTorch runs in deterministic mode. The reported results were produced on Google Colab with a Tesla T4 GPU, PyTorch 2.14.1 and shap 0.54.1, and were reproduced value by value in a final run with code version 1.0.0. The Isolation Forest and the threshold rule give identical numbers on any machine; the LSTM autoencoders give identical numbers on the same GPU model only (on another GPU they changed by about as much as with another seed, with the same conclusions).
 
 ### Using the package
 
@@ -154,6 +179,12 @@ print(out["summary"])                                 # detected failures, lead 
 print(out["events"])                                  # one row per failure: first alarm, lead time
 ```
 
+Simulated data with known truth need no download:
+
+```python
+from src.synthetic import SCENARIOS, simulate
+df_sim = simulate(SCENARIOS[2])                       # S2: slowly growing leak, 15 signals at 10 s
+```
 
 ## 7. Milestones
 
@@ -163,7 +194,7 @@ print(out["events"])                                  # one row per failure: fir
 | 2026-11-03 | Literature map & method outline | Bibliography report, data download, EDA, threshold baseline | ✅ Done |
 | 2026-11-24 | Methodology, phase 1 | Theoretical framework, system design, preprocessing, Isolation Forest prototype | ✅ Done |
 | 2026-12-08 | Methodology, phase 2 | Feature analysis, detector ladder with LSTM autoencoders, drift adaptation, explanations | ✅ Done |
-| 2026-12-22 | Demo; experiments & analysis | Validation with unit tests and simulated scenarios, sensitivity analyses, final run, demo video | ⏳ Planned |
+| 2026-12-22 | Demo; experiments & analysis | Validation with unit tests and simulated scenarios, sensitivity analyses, final run, demo video | ✅ Done |
 | 2027-01-12 | Final presentation & report | Final report, final presentation, handout | ⏳ Planned |
 
 ## 8. Key references

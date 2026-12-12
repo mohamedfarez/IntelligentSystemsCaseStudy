@@ -1,0 +1,33 @@
+variant,config,F1 lead [min],F2 lead [min],F3 lead [min],F4 lead [min],F1 detected,F2 detected,F3 detected,F4 detected
+main,if_1,-150.0,0.0,-10.0,-20.0,True,True,True,True
+main,lstm_ae_1min_A,-150.0,-20.0,-20.0,10.0,True,True,True,True
+main,lstm_ae_A,-150.0,-10.0,-10.0,120.0,True,True,True,True
+k=2,if_1,-150.0,0.0,-10.0,120.0,True,True,True,True
+k=2,lstm_ae_1min_A,-150.0,-10.0,-10.0,90.0,True,True,True,True
+k=2,lstm_ae_A,-150.0,-10.0,-10.0,120.0,True,True,True,True
+k=4,lstm_ae_1min_A,-150.0,-190.0,-40.0,-20.0,True,True,True,True
+k=4,lstm_ae_A,-150.0,-20.0,-10.0,120.0,True,True,True,True
+alpha=0.2,if_1,-170.0,-20.0,-30.0,-40.0,True,True,True,True
+alpha=0.2,lstm_ae_1min_A,-170.0,-40.0,-40.0,0.0,True,True,True,True
+alpha=0.2,lstm_ae_A,-170.0,-30.0,-30.0,120.0,True,True,True,True
+alpha=0.5,if_1,-150.0,0.0,-10.0,-20.0,True,True,True,True
+alpha=0.5,lstm_ae_1min_A,-150.0,-20.0,-20.0,20.0,True,True,True,True
+alpha=0.5,lstm_ae_A,-150.0,-10.0,-10.0,120.0,True,True,True,True
+horizon=1h,if_1,-150.0,0.0,-10.0,-20.0,True,True,True,True
+horizon=1h,lstm_ae_1min_A,-150.0,-20.0,-20.0,10.0,True,True,True,True
+horizon=1h,lstm_ae_A,-150.0,-10.0,-10.0,60.0,True,True,True,True
+horizon=4h,if_1,-150.0,0.0,-10.0,-20.0,True,True,True,True
+horizon=4h,lstm_ae_1min_A,-150.0,-20.0,-20.0,10.0,True,True,True,True
+horizon=4h,lstm_ae_A,-150.0,-10.0,-10.0,240.0,True,True,True,True
++uninterrupted load,if_1,-150.0,0.0,-10.0,120.0,True,True,True,True
++uninterrupted load,lstm_ae_A,-150.0,-10.0,-10.0,120.0,True,True,True,True
++physics rates,if_1,-150.0,-10.0,-10.0,-20.0,True,True,True,True
++physics rates,lstm_ae_A,-150.0,-20.0,-10.0,120.0,True,True,True,True
+frozen kept,if_1,-40.0,0.0,-10.0,-20.0,True,True,True,True
+frozen kept,lstm_ae_A,120.0,-10.0,-2300.0,120.0,True,True,True,True
+seq=6,lstm_ae_A,-90.0,-20.0,-10.0,120.0,True,True,True,True
+seq=24,lstm_ae_A,-270.0,-30.0,-10.0,120.0,True,True,True,True
+size 16/4,lstm_ae_A,-150.0,-30.0,-10.0,120.0,True,True,True,True
+size 64/16,lstm_ae_A,-150.0,-10.0,-10.0,120.0,True,True,True,True
+IF-1 AND LSTM-AE-A,if_1+lstm_ae_A,-150.0,-10.0,-10.0,-20.0,True,True,True,True
+IF-1 OR LSTM-AE-A,if_1+lstm_ae_A,-150.0,0.0,-10.0,120.0,True,True,True,True

@@ -17,8 +17,8 @@ This log records every step of methodology phase 2 in the order it was done: the
 | WP3 | Temporal detectors and LSTM autoencoder | 0.6.0 | Run done; results recorded |
 | WP3b | Adaptation to drift: rolling threshold and weekly retraining | 0.7.0 | Run done; results recorded |
 | WP4 | Explanations of the alarms (SHAP, reconstruction error, occlusion) | 0.8.0 | Run done; results recorded |
-| WP5 | Validation: unit tests and simulated scenarios | – | Planned (22 Dec) |
-| WP6 | Sensitivity analyses | – | Planned (22 Dec) |
+| WP5 | Validation: unit tests and simulated scenarios | 0.10.0 | Done; results recorded |
+| WP6 | Sensitivity analyses | 0.9.1 | Run done; results recorded |
 
 ---
 
@@ -724,6 +724,252 @@ All alarm windows: IF-1 997, LSTM-AE-A 3 027, LSTM-AE-1min-A 1 327.
 
 ---
 
+## WP6 – Sensitivity analyses: pre-registered design (14 Nov 2026)
+
+Written **before any WP6 run**. Every variant changes **one** setting of a main configuration; all other settings stay as in WP3 / WP3b. All variants are reported, whatever their result, and none replaces a main result.
+
+### Main configurations and the claim being tested
+
+| Configuration | Model | Threshold |
+|---|---|---|
+| IF-1 static | Isolation Forest, 24 features | February validation week |
+| LSTM-AE-A | LSTM autoencoder, 2-h sequences of the 24 features | rolling, weekly (WP3b variant A) |
+| LSTM-AE-1min-A | LSTM autoencoder, one-minute signals (part 1 only) | rolling, weekly |
+
+**Claim from WP3b:** *both IF-1 static and LSTM-AE-A detect all four failures, with false-alarm rates of the same order (seed means 0.92 and 1.19 per observed day).* A variant **supports** the claim if both configurations still detect at least 3.5 of 4 failures on average over the seeds and their mean false-alarm rates differ by less than a factor of 3; otherwise it **contradicts** it. This rule is fixed now.
+
+### Part 1 – Alarm logic and evaluation (same scores, no retraining)
+
+| Setting | Main | Variants |
+|---|---|---|
+| IQR factor *k* of the threshold Q3 + *k*·IQR | 3 | 2, 4 |
+| Filter constant α | 0.3 | 0.2, 0.5 |
+| Warning horizon in the evaluation | 2 h | 1 h, 4 h |
+
+One setting at a time. For variant A the factor *k* is also used for the weekly thresholds. The horizon changes only the evaluation (which alarms count as detections and which as false alarms), not the alarms.
+
+### Part 2 – Inputs (retrained)
+
+| Variant | Change | Status |
+|---|---|---|
+| **+ uninterrupted load** | the 24 features plus `load_run_max_min` and `Motor_current_min`, the two removed features that record uninterrupted load (WP2b, WP4 finding 5) | **post-hoc**: motivated by the test results of WP2b and WP4 |
+| **+ physics rates** | the 27-feature set of WP2c | planned in WP2c |
+| **frozen segments kept** | no removal of frozen logging segments | planned in WP1 |
+
+For IF-1 static and LSTM-AE-A.
+
+### Part 3 – LSTM autoencoder settings (retrained, LSTM-AE-A only)
+
+| Setting | Main | Variants |
+|---|---|---|
+| Sequence length | 12 windows (2 h) | 6 (1 h), 24 (4 h) |
+| Size (LSTM units / bottleneck) | 32 / 8 | 16 / 4, 64 / 16 |
+
+A different sequence length changes the set of windows with a complete history; each variant is evaluated on its own set, and the number of test windows is reported.
+
+### Part 4 – Combining IF-1 and LSTM-AE-A
+
+Both alarm on the same window ends. Before the filter, a window exceeds:
+
+- **AND (2 out of 2):** if both detectors exceed their thresholds;
+- **OR (1 out of 2):** if at least one does.
+
+Then the unchanged filter and evaluation. AND is the usual way to reduce false alarms with two independent detectors; OR shows the cost of the opposite choice.
+
+### Common to all parts
+
+- Seeds 42–46 for every configuration and variant (Part 4 pairs seed *s* of IF-1 with seed *s* of LSTM-AE-A); main values and seed means reported; random baseline at the exceedance rate of the main seed.
+- **Not included:** the alternative date of failure 4 given by Barros (2020) (17 July instead of 15 July): the thesis gives only a date, not start and end times, so a window cannot be defined without inventing them.
+
+### Expectations, written before the runs
+
+1. *k* and α: lower values raise both detections and false alarms; the claim holds for all values.
+2. Evaluation horizon: with 4 h, more alarms before failure 4 count as early warnings; with 1 h fewer.
+3. **+ uninterrupted load:** IF-1 may regain the early alarm before failure 4 (as IF-36 had it), at the price of more false alarms in the long high-load episodes (WP4 finding 3).
+4. **+ physics rates:** slightly worse, as in WP2c.
+5. **Frozen segments kept:** in WP1 this changed the number of false-alarm episodes little (0.637 instead of 0.641 per day) but lowered the window precision, because a frozen segment produces one long false alarm. The same pattern is expected here.
+6. LSTM settings: moderate effects; the claim holds.
+7. AND gives the fewest false alarms of all configurations; it may lose a detection.
+
+### Implementation (code version 0.9.0)
+
+| File | Content |
+|---|---|
+| `src/sensitivity.py` | the list of variants, scores computed once per input / model settings / seed and stored, alarm logic with *k* and α, evaluation with the horizon, AND / OR combination, the pre-registered claim check |
+| `src/preprocessing.py` | `PreprocessConfig.force_features`: features kept in addition to the selected ones (for the post-hoc variant) |
+| `src/run_temporal.py`, `src/drift.py` | LSTM size and the IQR factor of the rolling threshold can be set (defaults unchanged) |
+| `notebooks/08_sensitivity.ipynb` | the WP6 run; outputs to `results/phase2/wp6/` |
+
+Verification on synthetic data: every variant ran end-to-end in a short test mode (one seed, three epochs; not used for results); changing *k* changed the exceedance rate and the thresholds, changing the horizon changed only the evaluation, and the "+ uninterrupted load" and "+ physics rates" inputs had 2 and 3 more features than the main input.
+
+### Run 1 rejected: programming error found by the reproduction check (14 Nov 2026)
+
+The first run of notebook 08 (code 0.9.0) reproduced IF-1 exactly (seed 42: 0.153 false alarms per observed day) but **not** the two autoencoders with the rolling threshold (LSTM-AE-A seed 42: 0.779 instead of 0.970; LSTM-AE-1min-A: 1/4 instead of 4/4 detected). Their threshold-free metrics were identical to WP3 (PR-AUC 0.490 and 0.445), so the scores were correct and the error had to be in the rolling threshold.
+
+**Cause:** in version 0.9.0, the new IQR factor `k` of `rolling_thresholds` had the same name as the loop counter over the weekly updates, so the weekly thresholds were computed with factors 0, 1, 2, … instead of 3. Versions 0.7.0 (WP3b) and 0.8.0 (WP4) are not affected: they did not have this parameter (WP4 reproduced WP3b exactly).
+
+**Correction (code 0.9.1):** the counter was renamed. On synthetic data, variants static, A and B again equal version 0.7.0 exactly for IF-1, LSTM-AE and LSTM-AE-1min, and the main variant of WP6 equals variant A of WP3b. Notebook 08 now checks before any table that the main variant reproduces the reported seed-42 results, and states clearly if it does not.
+
+The results of run 1 are **not used**; they are kept in `drafts/phase2_runs/wp6/_raw/run1_rejected/` for the record. No design decision was changed.
+
+---
+
+## WP6 – Results on MetroPT-3 (15 Nov 2026)
+
+Run: notebook `08_sensitivity`, code 0.9.1, PyTorch 2.14.1 on a Tesla T4 GPU, 25 min. **Reproduction check passed:** the main variant gives exactly the reported seed-42 results (IF-1 4/4 and 0.153; LSTM-AE-A 4/4 and 0.970; LSTM-AE-1min-A 4/4 and 1.460 false alarms per observed day).
+
+Runs not used (kept in `drafts/phase2_runs/wp6/_raw/`): run 1 (code 0.9.0, programming error, see above); run 2 (the old code file 0.9.0 was uploaded again); runs 3 and 4 (code 0.9.1 on a different GPU, see "Unplanned observation" below). The reproduction check rejected each of them.
+
+### Means over seeds 42–46 (detected of 4 / false alarms per observed day)
+
+| Part | Variant | IF-1 static | LSTM-AE-A | LSTM-AE-1min-A | Supports the claim |
+|---|---|---|---|---|---|
+| – | **main** | 4.0 / 0.915 | 4.0 / 1.188 | 4.0 / 0.680 | yes (ratio 1.3) |
+| 1 | k = 2 | 4.0 / **7.228** | 4.0 / 1.233 | 4.0 / 1.126 | **no** (ratio 5.9) |
+| 1 | k = 4 | **2.2** / 0.079 | 4.0 / 1.097 | 3.8 / 0.352 | **no** (IF-1 misses failures) |
+| 1 | α = 0.2 | 4.0 / 0.460 | 4.0 / 0.825 | 4.0 / 0.411 | yes |
+| 1 | α = 0.5 | 4.0 / 2.829 | 4.0 / 2.273 | 4.0 / 1.481 | yes |
+| 1 | horizon 1 h | 4.0 / 0.917 | 4.0 / 1.188 | 4.0 / 0.682 | yes |
+| 1 | horizon 4 h | 4.0 / 0.915 | 4.0 / 1.188 | 4.0 / 0.680 | yes |
+| 2 | + uninterrupted load (post-hoc) | 4.0 / 0.738 | 4.0 / 1.114 | – | yes |
+| 2 | + physics rates | 4.0 / 0.995 | 4.0 / 0.708 | – | yes |
+| 2 | frozen segments kept | 4.0 / 0.874 | 4.0 / 1.055 | – | yes |
+| 3 | sequence 6 | – | 4.0 / 0.885 | – | yes |
+| 3 | sequence 24 | – | 4.0 / 1.124 | – | yes |
+| 3 | size 16 / 4 | – | 4.0 / 1.172 | – | yes |
+| 3 | size 64 / 16 | – | 4.0 / 0.975 | – | yes |
+
+**The claim is supported in 12 of 14 variants.**
+
+Part 4, combination (means over seeds): **AND** 4.0 / 0.451 (median 0.199, maximum 1.047, window F1 0.574); **OR** 4.0 / 1.644.
+
+### Findings
+
+1. **The two contradictions both come from IF-1 and the IQR factor (expectation 1 not confirmed).** With *k* = 2 the Isolation Forest raises 7.2 false alarms per day; with *k* = 4 it detects no failure for seeds 42 and 43 and 2.2 of 4 on average. The LSTM autoencoder with the rolling threshold stays at 4/4 and 1.10–1.23 false alarms per day for all three values. This is the margin effect of WP3b seen from the other side: the Isolation Forest scores of failures lie close to the threshold, so its result depends strongly on *k* (and on the seed), whereas the reconstruction errors lie far above any reasonable threshold. **The claim "same order" holds only at *k* = 3; the LSTM autoencoder is the more robust of the two.**
+2. **Filter constant:** α = 0.2 halves the false alarms of IF-1 (0.46) and lowers those of LSTM-AE-A (0.83) with all failures detected, at the cost of alarms 20 min later; α = 0.5 roughly doubles to triples them. The claim holds for all values.
+3. **Evaluation horizon (expectation 2 confirmed):** detections and false alarms hardly change; the lead time of LSTM-AE-A before failure 4 is 60, 120 and 240 min for horizons of 1, 2 and 4 h, i.e. always the full horizon, in line with the 14-h episode (WP3b).
+4. **+ uninterrupted load (post-hoc; expectation 3 confirmed in its first part).** With `load_run_max_min` and `Motor_current_min` added, **IF-1 warns 120 min before failure 4 for all five seeds** (main: seeds 45 and 46 only, 80 min for seed 44, 20 min late for seeds 42 and 43). The false alarms do not rise on average (0.738 against 0.915) and vary less between seeds (0.34–1.51 against 0.15–2.84), but the median is higher (0.657 against 0.222). For LSTM-AE-A the detections and false alarms are unchanged and PR-AUC rises from 0.490 to 0.584. This supports the WP4 conclusion that the selection rules removed the features carrying the only precursor; as a post-hoc result on one failure it is reported, not adopted as the main configuration.
+5. **+ physics rates:** IF-1 slightly worse (0.995), as in WP2c; LSTM-AE-A better (0.708 against 1.188). Expectation 4 holds for IF-1 only.
+6. **Frozen segments kept (expectation 5 confirmed, and a stronger effect for the autoencoder).** IF-1: false-alarm episodes similar (0.874), window F1 lower (0.450 against 0.551). LSTM-AE-A, in all five seeds: (a) an alarm 120 min "before" failure 1 that is raised on the frozen logger data of 17 April, i.e. a **spurious early warning**; (b) failure 3 is detected **2 300 min (38 h) after its start** instead of 10 min: the frozen segment of 26–28 May lies in the week used for the threshold, the threshold becomes very high, and the failure is only detected after the next weekly update; (c) PR-AUC falls from 0.490 to 0.316 and window F1 from 0.264 to 0.147. Removing frozen segments is therefore necessary, most of all with an adaptive threshold.
+7. **LSTM settings (expectation 6 confirmed):** all four variants detect 4/4 for every seed, with 0.89–1.17 false alarms per day.
+8. **Combination (expectation 7 confirmed, without a lost detection).** AND detects all four failures for every seed with 0.451 false alarms per day on average, about half of IF-1 alone (0.915) and less than half of LSTM-AE-A alone (1.188), and it has the highest mean window F1 (0.574). It is limited by IF-1: it does not give the early alarm before failure 4 for the seeds where IF-1 does not (main seed: −20 min). OR keeps that early alarm but has the most false alarms (1.644).
+
+### Unplanned observation: a different GPU changes the results as much as a different seed
+
+Runs 3 and 4 used the correct code on an NVIDIA A100 instead of the Tesla T4. IF-1 was identical (it does not use the GPU). The autoencoders differed per seed (LSTM-AE-A seed 42: 0.948 instead of 0.970; LSTM-AE-1min-A seed 42: 0.145 instead of 1.460) but not in their conclusions: 4/4 detections for every seed, mean false alarms 1.003 (T4: 1.188) and 0.705 (T4: 0.680). Fixed seeds therefore make the results reproducible on the same hardware and library versions only; the spread over seeds is the appropriate measure of uncertainty, and the hardware is stated with every result. This observation was not planned and is reported as such.
+
+### Conclusions after WP6
+
+- The main result — both families detect all four failures, with false alarms of the same order — is stable against the filter constant, the evaluation horizon, the input variants and the LSTM settings, but **not** against the IQR factor of the Isolation Forest.
+- The LSTM autoencoder with a rolling threshold is less sensitive to the threshold factor and to the seed than the Isolation Forest.
+- Requiring both detectors to agree (AND) gives the fewest false alarms without losing a detection.
+- Frozen logging segments must be removed; with an adaptive threshold they delay a detection by more than a day and create a spurious early warning.
+
+---
+
+## WP5 – Validation with unit tests and simulated scenarios: pre-registered design (15 Nov 2026)
+
+Written **before the simulator was run through the detectors**. On MetroPT-3 only four failures are known and the truth about every other episode is unknown (WP4, finding 3). A simulation gives data in which the truth is known exactly, so the pipeline can be tested against expected outcomes. The scenarios test **the method and the code, not the real compressor**: the simulator is a simplified model and its numbers must not be read as predictions for MetroPT-3.
+
+### Part A – Unit tests (`tests/`, run with `pytest`)
+
+Small tests with hand-made inputs and known answers for every building block: frozen-segment detection, gap-aware windows, chronological split and train-only scaling, threshold and low-pass filter (including the reset at gaps), event-level evaluation (lead time, false-alarm episodes, observed days), cycle features, feature-selection rules, sequences (no sequence across a gap, interpolation without future data), rolling threshold (update schedule, exclusion of past failures, causality, **the IQR factor is used** — the error of WP6 run 1), random baseline, and additivity of the explanations.
+
+### Part B – Simulator (`src/synthetic.py`)
+
+A minimal physical model of the air production unit at the 10-s sampling of MetroPT-3, with the same 15 signals:
+
+- reservoir pressure from the mass balance: charging while the compressor is loaded, outflow by consumption and by a leak, both proportional to the pressure;
+- two-point control: the compressor loads below a lower pressure limit and unloads above an upper limit;
+- motor current, compressor pressure, oil temperature (first-order heating under load and cooling towards the ambient temperature) and the digital signals follow from the compressor state; the low-pressure switch (LPS) is active below 7 bar;
+- consumption with a daily pattern and noise.
+
+Timeline of every scenario: 1 February – 10 April 2020 (training 1–21 Feb, validation 22–29 Feb, test from 1 March, as on the real data; the dates of the real failures are avoided). All scenarios share the same random numbers, so February is identical in all of them and differences come from the injected event only.
+
+### Part C – Scenarios and pass criteria (fixed now)
+
+Detectors: threshold-rule baseline, IF-1 static, LSTM-AE with rolling threshold (variant A), all with the main settings. For a scenario with a leak, the "failure" interval is from the onset of the leak to its end; LPS onset is the first time the pressure is below 7 bar.
+
+| # | Scenario | Injected event | Expected outcome = pass criterion |
+|---|---|---|---|
+| S0 | Normal operation | none | at most 0.1 false-alarm episodes per observed day for every detector |
+| S1 | Sudden large leak | leak larger than the compressor capacity for 6 h, from 20 March 08:00 | detected by every detector within 30 min of the onset; no more false alarms than in S0 |
+| S2 | Slowly growing leak | leak rising linearly from zero over 48 h from 20 March 08:00 until the capacity is exceeded | every learned detector alarms **before** the LPS onset (lead time against LPS > 0) |
+| S3 | Seasonal drift, no failure | consumption +30 % and ambient temperature +10 °C, rising linearly over the test period | LSTM-AE: fewer false-alarm episodes with the rolling threshold than with the static February threshold (the WP3 → WP3b result) |
+| S4 | Frozen logger, no failure | all signals constant for 12 h | the segment is found with its start and end (± one sample) and removed; with removal, no alarm starts inside it or within 2 h after it |
+| S5 | Recording gap, no failure | 2 days of data missing | no sequence spans the gap; no alarm starts within 2 h after the gap |
+| S6 | Small leak the compressor can compensate | constant leak equal to the normal consumption for 3 days (the pressure never falls below 7 bar) | **no criterion; descriptive.** Shows whether a leak without a pressure symptom is visible, as the load-driven false alarms of WP4 suggest |
+
+Additional descriptive outputs: lead times of S2 for each detector (does the sequence model warn earlier than the single-window model?), and S4 without frozen-segment removal.
+
+A failed criterion is reported as failed. The simulator's physical parameters are fixed before the detectors are run and are not adjusted afterwards to make a criterion pass.
+
+---
+
+## WP5 – Results (15 Nov 2026)
+
+Code 0.10.0. Notebook `09_validation_scenarios` (executed, outputs kept; CPU, about 1 min; no data download). Unit tests: `pytest tests`.
+
+### Part A – Unit tests
+
+**33 tests, all pass** (15 s on a CPU): preprocessing (5), alarm logic and evaluation (9), features and sequences (5), rolling threshold (5), models and explanations (5), simulator (4). The rolling-threshold tests include a regression test for the error of WP6 run 1 (the weekly threshold must equal Q3 + *k*·IQR of the last seven days for *k* = 2, 3 and 4).
+
+Two tests failed when first written; in both the test was wrong, not the code: one expected the raw exceedance rate from a function that returns filtered alarms, the other compared simulations of different lengths, which draw different random numbers.
+
+### Part B – Simulator
+
+Normal operation as designed: 9.2 % of the time under load in February, reservoir pressure between 8.1 and 10.4 bar, LPS never active; February is identical in all scenarios. Leaks: the sudden leak activates LPS 7 min after its onset; the slowly growing leak after 35.7 h; the small leak never (lowest pressure 8.13 bar, time under load 18 % instead of 9 %). The physical parameters were not changed after the detectors were run.
+
+### Part C – Criteria: **14 of 21 passed**
+
+| # | Scenario | Passed | Observed |
+|---|---|---|---|
+| S0 | Normal operation | 2 of 4 | baseline and IF-1: no false alarm. **LSTM-AE (static and rolling): 0.25 false-alarm episodes per day** (10 episodes; limit 0.1) |
+| S1 | Sudden large leak | 1 of 4 | baseline: alarm after 30 min, no false alarm. **IF-1: not detected.** LSTM-AE: alarm after 20 min, but 17 false alarms (S0: 10) |
+| S2 | Slowly growing leak | 2 of 3 | LSTM-AE: alarm 1.3 h after the leak starts, **34 h before LPS**. **IF-1: not detected.** (Baseline, descriptive: 15.7 h after the start, 20 h before LPS) |
+| S3 | Seasonal drift | 0 of 1 | false-alarm **episodes**: static 35, rolling 251; share of windows **in alarm**: static 89.0 %, rolling 21.6 % |
+| S4 | Frozen logger | 4 of 4 | segment found exactly (08:00:00 – 19:59:50) and removed; no alarm in or after it. Without removal (descriptive): the LSTM-AE raises an alarm in it |
+| S5 | Recording gap | 5 of 5 | no sequence spans the gap; no alarm after it |
+| S6 | Small compensated leak | descriptive | LSTM-AE: alarm 50 min after the leak starts (ROC-AUC 0.988); baseline and IF-1: no alarm |
+
+### Why the seven criteria failed
+
+Each failure was traced to its cause before interpreting it. None is a programming error; all point to the **threshold rule Q3 + 3·IQR**, not to the scores.
+
+1. **IF-1 detects neither leak (S1, S2): the threshold lies above every possible score.** In the simulated February the Isolation Forest scores of the validation week are spread widely (Q1 0.432, Q3 0.546), because windows with and without a load cycle look different. Q3 + 3·IQR is then 0.890, but the scores never exceed 0.68, even in the leak. Threshold-free, the Isolation Forest ranks the leak windows well (ROC-AUC 0.87 in S1, 0.95 in S2). This is the extreme form of what the real data showed: failure scores only 10–20 % above the threshold (WP3b), and no detection at all for two seeds with *k* = 4 (WP6). **The IQR rule does not suit a bounded score: where the threshold falls relative to the score range depends on the shape of the normal score distribution, not on the anomalies.**
+2. **LSTM-AE gives false alarms in stationary normal operation (S0, and therefore S1).** Its reconstruction error has a long right tail: 3.3 % of normal test windows exceed the threshold, the 99th percentile of the validation errors (0.188) is already above it (0.145). The IQR rule assumes a compact distribution.
+3. **S1, LSTM-AE: more false alarms than in S0 (17 against 10).** The seven episodes before the leak are the same as in S0. The alarm that covers the leak lasts until 6 h 50 min after its end (the features over 1 h and 6 h stay high after the repair); it overlaps the failure and is not counted as false. After the leak there are 10 single-window episodes, spread over three weeks, against 3 in S0 in the same period. After the leak the load cycles are shifted in time relative to S0, so other normal windows fall into the long tail of point 2; whether this shift alone explains 10 against 3 was not established.
+4. **S3: the criterion counted the wrong quantity.** The static threshold is in alarm 89 % of the time, in a few very long episodes; the rolling threshold is in alarm 21.6 % of the time, in many short ones. The rolling threshold does what was intended, but the pre-registered measure (number of episodes) does not show it, and the criterion counts as **failed**. Two lessons: the number of false-alarm episodes must always be read together with the time in alarm; and a weekly update lags behind a steady drift (after each update the scores grow past the new threshold again).
+
+### What the scenarios confirm
+
+- **The sequence model sees a developing leak long before the pressure symptom** (S2: 34 h before LPS) and **a leak that never produces a pressure symptom** (S6), from the load cycle alone. This supports the reading of WP4 finding 3: load-driven alarms without a reported failure may be real small leaks.
+- **Data-quality handling works as intended** (S4, S5): frozen segments are found and removed exactly, gaps are never bridged, and neither causes an alarm. Without removal, the frozen segment causes an alarm, as on the real data (WP6, finding 6).
+- The pipeline is causal and reproducible (unit tests).
+
+### Consequence for the report
+
+The alarm logic was taken from the literature (Q3 + 3·IQR; Ribeiro et al., 2016) and kept fixed through all work packages. WP5 and WP6 together show that this rule is the weakest part of the method for the Isolation Forest: it worked on MetroPT-3 only within a narrow range. This is reported as a limitation. A threshold defined by a high quantile of the validation scores is the obvious alternative; it is **not** tested here, because choosing it now would be a change made after seeing all results, and is named as future work.
+
+---
+
+## Final consolidated run (15 Nov 2026)
+
+The notebooks of phase 2 had been run one after another with code versions 0.5.0 to 0.9.1. To have all reported numbers from one consistent run, notebooks 02–08 and 10 were executed again in one session with the final code (**version 1.0.0**) by `notebooks/00_run_all.ipynb` (`scripts/run_all_notebooks.py`): Google Colab, Tesla T4 GPU, PyTorch 2.14.1+cu130, shap 0.54.1; 33 unit tests passed before the run; total 105 min (notebook 06: 66.5 min).
+
+| Check | Result |
+|---|---|
+| Notebooks executed without error | 8 of 8 |
+| Key seed-42 results compared with this log (8 values from WP3, WP3b, WP6) | 8 of 8 identical |
+| Result tables of WP3, WP3b, WP4 and WP6 compared with the earlier runs, value by value (timing columns excluded) | **29 of 29 files identical** |
+| Notebook 02 (WP1–WP2c) | false alarms per observed day 0.641 (36 features), 0.223 (19), 0.181 (24, final), 0.251 (27, with rates), as recorded |
+
+Every number in this log is therefore reproduced by the final code. The executed notebooks and all result files of this run are the ones stored in the repository (`notebooks/`, `results/phase2/`). Notebook 09 (simulated scenarios) is kept as executed on a CPU (WP5). After the run, the first cell of each notebook was set to take the code from GitHub (`CODE_SOURCE = "github"`); nothing else was changed.
+
+New in this run: `notebooks/10_report_figures.ipynb` arranges the stored results in one layout for all configurations (final comparison table and four figures, `results/phase2/report/`); it computes nothing new.
+
+---
+
 ## Documentation changes for this milestone (8 Dec 2026)
 
 Nothing in this section changes a method or a result.
@@ -736,3 +982,18 @@ Nothing in this section changes a method or a result.
 | Phase-2 report on WP1–WP4 (LaTeX, same format as the phase-1 report), written from this log and `results/phase2/` | `docs/04_Methodology_Phase2/Group6_Methodology_Phase2.pdf`, `source/` |
 
 Next (milestone of 22 December): WP5 validation with unit tests and simulated scenarios, WP6 sensitivity analyses, one final run of all notebooks, and a demo.
+
+---
+
+## Deliverables of this milestone (22 Dec 2026)
+
+Nothing in this section changes a method or a result.
+
+| Change | Files |
+|---|---|
+| Slides in the numbered template (topic, input data, algorithm and flowchart, results, comparison with reference papers, validation, discussion) | `docs/05_Demo_Experiments/Group6_Demo_Experiments_Slides.pptx`, `.pdf` |
+| Silent demo video with captions (4 min 45 s), made from these slides, the executed notebooks 05 and 06, a real run of the unit tests and the final-run log; storyboard with voice-over text | `docs/05_Demo_Experiments/` |
+| Installable package (`pip install -e .`) and a usage example in the README | `pyproject.toml`, `README.md` |
+| Description of the seven simulated scenarios and their outcomes | `results/phase2/wp5/README.md` |
+
+The 33 unit tests pass (`python -m pytest tests`, 33 passed).

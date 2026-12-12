@@ -11,3 +11,5 @@ requests==2.32.3
 # used for all reported results (Tesla T4 GPU, CUDA build 2.14.1+cu130).
 torch==2.14.1
 shap==0.54.1
+# Unit tests (WP5): pytest tests
+pytest>=8.0

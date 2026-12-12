@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "metropt3-early-warning"
+version = "1.0.0"
+description = "Explainable early-warning anomaly detection for air-leak failures on the MetroPT-3 dataset (MDM2 case study, Group 6, TH Deggendorf)"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+  { name = "Mohamed Fares" },
+  { name = "Fuad Obiedat" },
+  { name = "Abdennour Djeha" },
+]
+# Exact versions used for the reported results are pinned in requirements.txt.
+dependencies = [
+  "pandas>=2.2",
+  "numpy>=2.0",
+  "matplotlib>=3.8",
+  "seaborn>=0.13",
+  "scikit-learn>=1.5",
+  "requests>=2.31",
+  "torch>=2.2",
+  "shap>=0.45",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "jupyter>=1.0"]
+
+[tool.setuptools]
+packages = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

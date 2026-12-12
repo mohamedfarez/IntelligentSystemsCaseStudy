@@ -1,0 +1,9 @@
+notebook,status,minutes
+02_preprocessing_iforest,ok,0.6
+03_feature_analysis,ok,0.3
+04_failure_profiles,ok,0.3
+05_temporal_detectors,ok,5.7
+06_drift_adaptation,ok,66.5
+07_explanations,ok,5.6
+08_sensitivity,ok,25.3
+10_report_figures,ok,0.3
