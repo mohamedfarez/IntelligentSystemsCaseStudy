@@ -2,7 +2,7 @@
 
 | File | Content |
 |------|---------|
-| `Group6_Demo_Experiments_Slides.pptx`, `.pdf` | Presentation for the results session of 22 December (17 slides with speaker notes) in the numbered template: 1 Topic and overview, 2 Input data, 3 Algorithm and flowchart (one recap slide), 4 Results and performance evaluation (all metrics in one table, with computing time), 5 Comparison with reference papers, 6 Validation and proof, including the expectations written before the runs, 7 Critical discussion, industrial relevance, future improvements and conclusion |
+| `Group6_Demo_Experiments_Slides.pptx`, `.pdf` | Presentation for the results session of 22 December (24 slides with speaker notes and animations, metro-line design as in phase 2). Six stations: 1 Recap (method in one slide, data), 2 Results (five results), 3 Evaluation (all metrics in one table, computing time), 4 Validation (tests, simulated scenarios, expectations written before the runs, comparison with reference papers), 5 Discussion (strengths, weaknesses, reliability, industrial relevance), 6 Outlook (future improvements), then the answer to the research question |
 | `Group6_Demo_Video.mp4` | Silent demo video with on-screen captions (4 min 45 s, 1920 × 1080, 30 fps): repository structure, data, workflow, unit tests, executed notebooks 05 and 06, results, explanations, validation and the final reproduction check |
 | `demo_video_script.md` | Script and storyboard of the demo video, with voice-over text for a version with sound |
 

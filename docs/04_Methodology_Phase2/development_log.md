@@ -1000,7 +1000,7 @@ The 33 unit tests pass (`python -m pytest tests`, 33 passed).
 
 ### Results slides revised for the session of 22 December (21 Dec 2026)
 
-Nothing in this section changes a method or a result. The guideline of the 22 December session asks for results, performance evaluation, comparison with expectations, critical discussion, industrial relevance and future improvements, and not for a repetition of the methods. The slides were revised accordingly (17 slides):
+Nothing in this section changes a method or a result. The guideline of the 22 December session asks for results, performance evaluation, comparison with expectations, critical discussion, industrial relevance and future improvements, and not for a repetition of the methods. The slides were revised accordingly (24 slides, in the same metro-line design as the phase-2 slides: six stations Recap, Results, Evaluation, Validation, Discussion, Outlook):
 
 | Change | Source of the numbers |
 |---|---|
