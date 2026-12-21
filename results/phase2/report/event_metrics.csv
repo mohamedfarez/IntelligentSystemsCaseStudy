@@ -1,0 +1,8 @@
+configuration,runs,failures_detected_mean,early_warnings_mean,alarm_precision_mean,alarm_precision_min,alarm_precision_max,event_f1_mean,false_alarms_per_day_mean,false_alarms_per_day_median,window_f1_mean,roc_auc_mean
+Random alarms (rate of IF-1),100 runs (means),1.1300,0.1100,0.0273,0.0273,0.0273,0.0498,0.4435,,0.0060,
+Threshold rule (phase-1 protocol),1 run,4.0000,1.0000,0.1176,0.1176,0.1176,0.2105,0.2950,,0.4780,
+IF-1 (static),5 seeds,4.0000,0.6000,0.1370,0.0159,0.2308,0.2292,0.9155,0.2216,0.5505,0.9613
+LSTM-AE (static),5 seeds,4.0000,3.0000,0.0073,0.0053,0.0090,0.0145,10.8588,10.5608,0.0847,0.9604
+LSTM-AE (rolling),5 seeds,4.0000,1.0000,0.0387,0.0271,0.0476,0.0745,1.1875,1.1080,0.2638,0.9604
+LSTM-AE-1min (rolling),5 seeds,4.0000,1.0000,0.0678,0.0255,0.1071,0.1258,0.6801,0.5426,0.4956,0.9577
+IF-1 AND LSTM-AE (rolling),5 seeds,4.0000,0.6000,0.1540,0.0420,0.2400,0.2574,0.4509,0.1987,0.5742,

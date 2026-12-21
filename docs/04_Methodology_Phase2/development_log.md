@@ -997,3 +997,17 @@ Nothing in this section changes a method or a result.
 | Description of the seven simulated scenarios and their outcomes | `results/phase2/wp5/README.md` |
 
 The 33 unit tests pass (`python -m pytest tests`, 33 passed).
+
+### Results slides revised for the session of 22 December (21 Dec 2026)
+
+Nothing in this section changes a method or a result. The guideline of the 22 December session asks for results, performance evaluation, comparison with expectations, critical discussion, industrial relevance and future improvements, and not for a repetition of the methods. The slides were revised accordingly (17 slides):
+
+| Change | Source of the numbers |
+|---|---|
+| Method slides 4 and 5 merged into one recap slide | — |
+| New slide "Performance evaluation": failures detected, early warnings, alarm precision, event F1, false alarms per day (mean and median), window F1 and ROC-AUC for the configurations of the final comparison | `scripts/event_metrics.py` → `results/phase2/report/event_metrics.csv`, computed from `wp3_runs.csv`, `wp6_runs.csv`, `wp6_random_baseline.csv` and `detector_comparison.csv`; no model was run |
+| Computing time on the same slide | training: `fit_seconds` in `wp3_runs.csv` and `B_seconds` in `wp3b_updates.csv` (Tesla T4); scoring of the 18 844 test windows measured once on 21 Dec 2026 on a 4-core CPU with the code of this repository (IF-1 0.11 s, LSTM-AE 0.06 s, LSTM-AE-1min 0.44 s) |
+| New slide "Validation against expectations written before the runs": the expectations of WP3, WP3b, WP4 and WP6 in this log against their findings (5 confirmed, 1 in part, 2 not) | this log |
+| New slides "Critical discussion", "Industrial relevance", "Future improvements and remaining work"; the last slide answers the research question | this log and `results/phase2/` |
+
+**Alarm precision** is the share of alarm episodes that fall between 2 h before a failure and its end; **event F1** combines it with the event recall. Both are computed per seed and averaged. Accuracy is not reported: 97.4 % of the test windows are normal (`pr_auc_chance` = 0.026), so a detector that never alarms would score 97.4 %. ROC-AUC is about 0.96 for every detector and therefore cannot choose between them; alarm precision ranges from 0.007 (LSTM-AE, static) to 0.154 (IF-1 AND LSTM-AE, rolling). The simple threshold rule remains a strong baseline (0.295 false alarms per day, alarm precision 0.118, one run, phase-1 protocol).
