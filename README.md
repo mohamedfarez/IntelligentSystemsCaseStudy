@@ -40,15 +40,17 @@ The design, settings and expected outcome of every experiment were written into 
 
 Test period March–August 2020, four reported failures. Learned detectors: seeds 42–46 on the windows with a complete 2-h history; "rolling" = threshold recomputed weekly.
 
-| Configuration | Detected | False alarms per day: mean | median (min–max) | Window F1 |
-|---|---|---|---|---|
-| Random alarms (rate of the Isolation Forest) | 1.1 / 4 | 0.44 | – | 0.006 |
-| Threshold rule | 4 / 4 | 0.30 | – | 0.478 |
-| Isolation Forest, static threshold | 4 / 4 | 0.92 | 0.22 (0.15–2.84) | 0.551 |
-| LSTM autoencoder, static threshold | 4 / 4 | 10.86 | 10.56 (8.41–13.98) | 0.085 |
-| LSTM autoencoder, rolling threshold | 4 / 4 | 1.19 | 1.11 (0.92–1.64) | 0.264 |
-| LSTM autoencoder on one-minute signals, rolling threshold | 4 / 4 | 0.68 | 0.54 (0.38–1.46) | 0.496 |
-| **Isolation Forest AND LSTM autoencoder (rolling)** | **4 / 4** | **0.45** | **0.20** (0.15–1.05) | **0.574** |
+| Configuration | Detected | Alarm precision | Event F1 | False alarms per day: mean | median (min–max) | Window F1 | ROC-AUC |
+|---|---|---|---|---|---|---|---|
+| Random alarms (rate of the Isolation Forest) | 1.1 / 4 | 0.03 | 0.05 | 0.44 | – | 0.006 | – |
+| Threshold rule | 4 / 4 | 0.12 | 0.21 | 0.30 | – | 0.478 | – |
+| Isolation Forest, static threshold | 4 / 4 | 0.14 | 0.23 | 0.92 | 0.22 (0.15–2.84) | 0.551 | 0.96 |
+| LSTM autoencoder, static threshold | 4 / 4 | 0.01 | 0.01 | 10.86 | 10.56 (8.41–13.98) | 0.085 | 0.96 |
+| LSTM autoencoder, rolling threshold | 4 / 4 | 0.04 | 0.07 | 1.19 | 1.11 (0.92–1.64) | 0.264 | 0.96 |
+| LSTM autoencoder on one-minute signals, rolling threshold | 4 / 4 | 0.07 | 0.13 | 0.68 | 0.54 (0.38–1.46) | 0.496 | 0.96 |
+| **Isolation Forest AND LSTM autoencoder (rolling)** | **4 / 4** | **0.15** | **0.26** | **0.45** | **0.20** (0.15–1.05) | **0.574** | – |
+
+*Alarm precision* is the share of alarm episodes that fall between 2 h before a failure and its end (how many of the alarms a maintenance team sees are real); *event F1* combines it with the detected failures. Accuracy is not reported: 97.4 % of the test windows are normal, so a detector that never alarms would score 97.4 %. Table: `scripts/event_metrics.py` → [`results/phase2/report/event_metrics.csv`](results/phase2/report/event_metrics.csv). Computing time is small: training takes 0.6 s for the Isolation Forest (CPU) and 24–31 s for the LSTM autoencoders (T4 GPU); scoring the whole six-month test period (18 844 windows) takes under 0.5 s on a 4-core CPU.
 
 ![False alarms per day and detected failures](results/phase2/report/report_03_false_alarms.png)
 
@@ -59,8 +61,12 @@ Test period March–August 2020, four reported failures. Learned detectors: seed
 - **Requiring both detectors to agree** gives the fewest false alarms without losing a detection.
 - **Early warning is supported for one failure only:** the sequence models alarm about 14 hours before the reported start of failure 4; explanations attribute this to uninterrupted compressor load.
 - **True and false alarms have the same cause**, the load cycle; the remaining false alarms are a limit of the signals, not of the models.
+- **Every detector ranks equally well, but few alarms are real:** about one alarm in seven for the Isolation Forest and for the AND combination, one in 140 for the static LSTM autoencoder.
 - **Data quality matters:** if frozen segments are kept, the autoencoder raises a spurious early warning and detects one failure 38 hours late.
 - **Limitation:** the threshold rule Q3 + 3·IQR, taken from the literature, is the weakest part of the method; the Isolation Forest works only in a narrow range of it.
+- **Validation:** 33 unit tests pass; 14 of 21 pre-set criteria pass on seven simulated scenarios (all failed ones trace back to the threshold rule); the main result holds in 12 of 14 sensitivity settings; all 29 result tables were reproduced value by value in a final run. Of eight expectations written before the runs, five were confirmed, one in part and two not (false alarms are driven by the load cycle, not by the season; the IQR factor matters more than the detector).
+- **Reliability:** the direction of the results holds for every seed; their size does not (Isolation Forest 0.15–2.84 false alarms per day across seeds), so ranges are reported.
+- **Industrial relevance:** the method needs only the sensors already on the compressor and little computing power, and the explanations name the signal group behind an alarm. With four failures of one train it is decision support for maintenance planning, not an automatic stop signal; false alarms add up over a fleet, the threshold must follow the season, and gaps and frozen loggers need their own monitoring.
 
 ![Alarms over the test period](results/phase2/report/report_01_alarm_timeline.png)
 
@@ -76,7 +82,8 @@ IntelligentSystemsCaseStudy/
 ├── data/README.md                   # dataset source, licence, ground truth, data-quality facts
 ├── scripts/
 │   ├── download_data.py             # downloads MetroPT-3 from UCI into data/raw/
-│   └── run_all_notebooks.py         # executes the phase-2 notebooks and checks the reported results
+│   ├── run_all_notebooks.py         # executes the phase-2 notebooks and checks the reported results
+│   └── event_metrics.py             # alarm precision and event F1 from the stored run results
 ├── src/
 │   ├── config.py                    # paths, seed, schema, failure periods, split date
 │   ├── data_loading.py              # loading, quality checks, gaps, frozen segments
@@ -116,7 +123,7 @@ IntelligentSystemsCaseStudy/
     ├── 02_Bibliography_Report/
     ├── 03_Methodology_Phase1/
     ├── 04_Methodology_Phase2/       # report (PDF + LaTeX source), development log (design before results), slides
-    ├── 05_Demo_Experiments/         # demo, experiments and analysis: slides, demo video, video script
+    ├── 05_Demo_Experiments/         # results session: slides (results, metrics, validation, discussion), demo video, video script
     └── 07_Videos/                   # silent videos with captions: the code running (terminal, notebooks 02 and 05)
 ```
 
@@ -128,7 +135,7 @@ IntelligentSystemsCaseStudy/
 | Bibliography report (2026-11-03) | [Bibliography report (PDF)](docs/02_Bibliography_Report/Group6_Bibliography_Report.pdf) · Slides ([PPTX](docs/02_Bibliography_Report/Group6_Milestone2_Slides.pptx), [PDF](docs/02_Bibliography_Report/Group6_Milestone2_Slides.pdf)) · [LaTeX sources](docs/02_Bibliography_Report/source/) |
 | Methodology, phase 1 (2026-11-24) | [Methodology report (PDF)](docs/03_Methodology_Phase1/Group6_Methodology_Phase1.pdf) · Slides ([PPTX](docs/03_Methodology_Phase1/Group6_Methodology_Phase1_Slides.pptx), [PDF](docs/03_Methodology_Phase1/Group6_Methodology_Phase1_Slides.pdf)) · [LaTeX sources](docs/03_Methodology_Phase1/source/) |
 | Methodology, phase 2 (2026-12-08) | [Report (PDF)](docs/04_Methodology_Phase2/Group6_Methodology_Phase2.pdf) · [Development log](docs/04_Methodology_Phase2/development_log.md) · Slides ([PPTX](docs/04_Methodology_Phase2/Group6_Methodology_Phase2_Slides.pptx), [PDF](docs/04_Methodology_Phase2/Group6_Methodology_Phase2_Slides.pdf)) |
-| Demo; experiments & analysis (2026-12-22) | Slides ([PPTX](docs/05_Demo_Experiments/Group6_Demo_Experiments_Slides.pptx), [PDF](docs/05_Demo_Experiments/Group6_Demo_Experiments_Slides.pdf)) · [Demo video (MP4)](docs/05_Demo_Experiments/Group6_Demo_Video.mp4) · [Video script](docs/05_Demo_Experiments/demo_video_script.md) |
+| Results, evaluation & discussion (2026-12-22) | Slides ([PPTX](docs/05_Demo_Experiments/Group6_Demo_Experiments_Slides.pptx), [PDF](docs/05_Demo_Experiments/Group6_Demo_Experiments_Slides.pdf)) · [Demo video (MP4)](docs/05_Demo_Experiments/Group6_Demo_Video.mp4) · [Video script](docs/05_Demo_Experiments/demo_video_script.md) |
 | Final report (2027-01-12) | planned |
 | Videos | [Code run in a terminal (MP4)](docs/07_Videos/Group6_Code_Run_Terminal.mp4) · [Notebook 02 running (MP4)](docs/07_Videos/Group6_Notebook02_Run.mp4) · [Notebook 05 running (MP4)](docs/07_Videos/Group6_Notebook05_Run.mp4) · [Overview](docs/07_Videos/README.md) |
 
@@ -157,6 +164,9 @@ python scripts/download_data.py
 # Threshold baseline and Isolation Forest
 python -m src.threshold_baseline
 python -m src.run_experiment --detector iforest
+
+# Metrics table of the results slides, from the stored run results (no data needed)
+python scripts/event_metrics.py
 
 # All phase-2 notebooks in order, with a check of the reported results (GPU recommended, about 1 h 45 min on a T4)
 python scripts/run_all_notebooks.py
@@ -196,7 +206,7 @@ df_sim = simulate(SCENARIOS[2])                       # S2: slowly growing leak,
 | 2026-11-03 | Literature map & method outline | Bibliography report, data download, EDA, threshold baseline | ✅ Done |
 | 2026-11-24 | Methodology, phase 1 | Theoretical framework, system design, preprocessing, Isolation Forest prototype | ✅ Done |
 | 2026-12-08 | Methodology, phase 2 | Feature analysis, detector ladder with LSTM autoencoders, drift adaptation, explanations | ✅ Done |
-| 2026-12-22 | Demo; experiments & analysis | Validation with unit tests and simulated scenarios, sensitivity analyses, final run, demo video | ✅ Done |
+| 2026-12-22 | Results, evaluation & discussion | Validation with unit tests and simulated scenarios, sensitivity analyses, final run, all metrics in one table, critical discussion and industrial relevance, demo video, code-run videos | ✅ Done |
 | 2027-01-12 | Final presentation & report | Final report, final presentation, handout | ⏳ Planned |
 
 ## 8. Key references
