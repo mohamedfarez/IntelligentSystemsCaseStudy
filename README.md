@@ -116,7 +116,8 @@ IntelligentSystemsCaseStudy/
     ├── 02_Bibliography_Report/
     ├── 03_Methodology_Phase1/
     ├── 04_Methodology_Phase2/       # report (PDF + LaTeX source), development log (design before results), slides
-    └── 05_Demo_Experiments/         # demo, experiments and analysis: slides, demo video, video script
+    ├── 05_Demo_Experiments/         # demo, experiments and analysis: slides, demo video, video script
+    └── 07_Videos/                   # silent videos with captions: the code running (terminal, notebooks 02 and 05)
 ```
 
 ### Documents
@@ -129,6 +130,7 @@ IntelligentSystemsCaseStudy/
 | Methodology, phase 2 (2026-12-08) | [Report (PDF)](docs/04_Methodology_Phase2/Group6_Methodology_Phase2.pdf) · [Development log](docs/04_Methodology_Phase2/development_log.md) · Slides ([PPTX](docs/04_Methodology_Phase2/Group6_Methodology_Phase2_Slides.pptx), [PDF](docs/04_Methodology_Phase2/Group6_Methodology_Phase2_Slides.pdf)) |
 | Demo; experiments & analysis (2026-12-22) | Slides ([PPTX](docs/05_Demo_Experiments/Group6_Demo_Experiments_Slides.pptx), [PDF](docs/05_Demo_Experiments/Group6_Demo_Experiments_Slides.pdf)) · [Demo video (MP4)](docs/05_Demo_Experiments/Group6_Demo_Video.mp4) · [Video script](docs/05_Demo_Experiments/demo_video_script.md) |
 | Final report (2027-01-12) | planned |
+| Videos | [Code run in a terminal (MP4)](docs/07_Videos/Group6_Code_Run_Terminal.mp4) · [Notebook 02 running (MP4)](docs/07_Videos/Group6_Notebook02_Run.mp4) · [Notebook 05 running (MP4)](docs/07_Videos/Group6_Notebook05_Run.mp4) · [Overview](docs/07_Videos/README.md) |
 
 ## 6. Setup and reproduction
 

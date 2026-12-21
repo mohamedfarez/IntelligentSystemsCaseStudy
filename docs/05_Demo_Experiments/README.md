@@ -9,3 +9,5 @@
 All screens of the video show real outputs of this repository: the executed notebooks in `notebooks/`, the result tables in `results/phase2/`, the slides above and an actual run of `python -m pytest tests -v` (33 passed).
 
 The experiments of this milestone are WP5 (unit tests and simulated scenarios, `tests/`, `notebooks/09`, `results/phase2/wp5/`), WP6 (sensitivity analyses, `notebooks/08`, `results/phase2/wp6/`) and the final consolidated run of all notebooks (`notebooks/00`, `scripts/run_all_notebooks.py`, `notebooks/10`, `results/phase2/report/`); see `docs/04_Methodology_Phase2/development_log.md`.
+
+Videos that show the code itself running (a terminal and notebooks 02 and 05 in JupyterLab) are in [`docs/07_Videos/`](../07_Videos/README.md).
